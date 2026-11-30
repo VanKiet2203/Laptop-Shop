@@ -22,6 +22,16 @@ test('set stores the session as JSON with an expiry taken from the cookie', asyn
   assert.equal(JSON.parse(sqls[0].params.data).user.accountId, 1);
   assert.equal(sqls[0].params.expires.getTime(), exp.getTime());
   assert.match(sqls[0].sql, /MERGE dbo\.Sessions/);
+  assert.equal(sqls[0].params.accountId, 1, 'tài khoản đăng nhập được ghi vào cột AccountId');
+});
+
+test('set links the session to the logged-in account only when there is a valid numeric account id', async () => {
+  await call(store.set, 's-guest', { cart: [] });
+  assert.equal(sqls[0].params.accountId, null);
+  await call(store.set, 's-bad', { user: { accountId: '1; DROP TABLE x' } });
+  assert.equal(sqls[1].params.accountId, null);
+  // tài khoản đã bị xoá: SQL tra lại bảng Accounts nên không vi phạm khoá ngoại
+  assert.match(sqls[0].sql, /SELECT AccountId FROM dbo\.Accounts WHERE AccountId = @accountId/);
 });
 
 test('get returns the parsed session, null for missing/expired, and null (not a crash) for corrupt JSON', async () => {

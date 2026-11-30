@@ -71,3 +71,15 @@ test('a customer can only cancel an order that belongs to them', async () => {
   await controller.cancel(req, res);
   assert.equal(res.statusCode, 404);
 });
+
+test('order ids that are not plain positive INT values are 404 before touching the DB', async () => {
+  CustomerOrder.findOwned = async () => { throw new Error('must not query'); };
+  for (const id of ['12abc', '0', '-1', '99999999999', '1e3']) {
+    const r = http({ params: { id }, session: { user: { customerId: 1, accountId: 1 } } });
+    await controller.show(r.req, r.res);
+    assert.equal(r.res.statusCode, 404, id);
+    const c = http({ params: { id }, session: { user: { customerId: 1, accountId: 1 } } });
+    await controller.cancel(c.req, c.res);
+    assert.equal(c.res.statusCode, 404, id);
+  }
+});

@@ -3,6 +3,7 @@
 const CustomerOrder = require('../../models/customerOrder.model');
 const mailer = require('../../core/mailer');
 const { orderCodesReminder } = require('../../core/mailTemplates');
+const { parseId, isEmail } = require('../../core/helpers');
 
 const STATUS_FILTERS = new Set(['Pending', 'Approved', 'Completed', 'Cancelled']);
 
@@ -21,8 +22,8 @@ exports.index = async (req, res) => {
 // GET /orders/:id
 exports.show = async (req, res) => {
   const customerId = req.session.user.customerId;
-  const orderId = Number.parseInt(req.params.id, 10);
-  if (!Number.isInteger(orderId) || orderId <= 0) {
+  const orderId = parseId(req.params.id);
+  if (orderId == null) {
     return res.status(404).render('errors/404', { title: 'Không tìm thấy đơn hàng' });
   }
   const orderDetails = await CustomerOrder.findOwned(orderId, customerId);
@@ -58,7 +59,7 @@ exports.resendCodes = async (req, res) => {
     return res.redirect('/orders/track');
   }
   req.session.lastResend = now;
-  if (/^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(email) && phone) {
+  if (isEmail(email) && phone) {
     const orders = await CustomerOrder.findCodesByPhoneEmail(phone, email);
     if (orders.length) await mailer.sendMail({ to: email, ...orderCodesReminder(orders, mailer.baseUrl()) });
   }
@@ -68,10 +69,10 @@ exports.resendCodes = async (req, res) => {
 
 // POST /orders/:id/cancel
 exports.cancel = async (req, res) => {
-  const orderId = Number.parseInt(req.params.id, 10);
+  const orderId = parseId(req.params.id);
   const { accountId, customerId } = req.session.user;
   const reason = (typeof req.body.reason === 'string' && req.body.reason.trim().slice(0, 255)) || 'Khách hàng huỷ đơn';
-  if (!Number.isInteger(orderId) || orderId <= 0) {
+  if (orderId == null) {
     return res.status(404).render('errors/404', { title: 'Không tìm thấy đơn hàng' });
   }
   // Chỉ huỷ đơn của chính mình; sp_CancelOrder kiểm tra lại quyền sở hữu + trạng thái trong DB

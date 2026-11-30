@@ -2,19 +2,13 @@
 // Chủ sở hữu: Thành viên 3 - Khách mua hàng
 const Customer = require('../../models/customer.model');
 const geo = require('../../core/geo');
+const { isEmail, isPhone, parseId: parseAddressId } = require('../../core/helpers');
 const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
 
 function textField(value) {
   return typeof value === 'string' ? value.trim() : '';
-}
-
-function parseAddressId(value) {
-  const id = Number(value);
-  return /^\d+$/.test(String(value)) && Number.isSafeInteger(id) && id > 0 && id <= 2147483647
-    ? id
-    : null;
 }
 
 function profileValues(body) {
@@ -27,9 +21,9 @@ function profileValues(body) {
   if (!values.fullName) errors.push('Họ tên không được để trống.');
   else if (values.fullName.length > 100) errors.push('Họ tên không được vượt quá 100 ký tự.');
   // SĐT không bắt buộc (chỉ bắt buộc khi chốt đơn); có nhập thì phải đúng định dạng.
-  if (values.phone && !/^0\d{9,10}$/.test(values.phone)) errors.push('Số điện thoại không hợp lệ (bắt đầu bằng 0, 10-11 số).');
+  if (values.phone && !isPhone(values.phone)) errors.push('Số điện thoại không hợp lệ (bắt đầu bằng 0, gồm 10 số).');
   if (values.email.length > 150) errors.push('Email không được vượt quá 150 ký tự.');
-  else if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.push('Email không hợp lệ.');
+  else if (values.email && !isEmail(values.email)) errors.push('Email không hợp lệ.');
   return { values, errors };
 }
 
@@ -46,7 +40,7 @@ async function addressValues(body) {
   const errors = [];
   if (!values.receiverName) errors.push('Tên người nhận không được để trống.');
   else if (values.receiverName.length > 100) errors.push('Tên người nhận không được vượt quá 100 ký tự.');
-  if (!/^0\d{9,10}$/.test(values.receiverPhone)) errors.push('Số điện thoại người nhận không hợp lệ.');
+  if (!isPhone(values.receiverPhone)) errors.push('Số điện thoại người nhận không hợp lệ (bắt đầu bằng 0, gồm 10 số).');
   if (!values.addressLine) errors.push('Địa chỉ không được để trống.');
   else if (values.addressLine.length > 200) errors.push('Địa chỉ không được vượt quá 200 ký tự.');
   if (!values.province) errors.push('Tỉnh/Thành phố không được để trống.');

@@ -2,14 +2,9 @@
 // Chủ sở hữu: Thành viên 4 - Đơn hàng, hoá đơn, báo cáo
 // Mọi chuyển trạng thái đều đi qua stored procedure (đã tự ghi AuditLogs) nên controller không gọi audit.log thêm.
 const Order = require('../../models/order.model');
-const { isBusinessError } = require('../../core/helpers');
+const { isBusinessError, parseId } = require('../../core/helpers');
 
 const NOT_FOUND = { layout: 'layouts/staff', title: 'Không tìm thấy' };
-
-function parseId(value) {
-  const id = Number(value);
-  return /^\d+$/.test(String(value)) && Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : null;
-}
 
 // GET /staff/orders
 exports.index = async (req, res) => {

@@ -9,6 +9,7 @@ const db = require('../../config/db');
 const guestCart = require('../../core/guestCart');
 const { regenerate } = require('../../core/session');
 const { homeFor } = require('../../core/auth');
+const { isEmail, isPhone } = require('../../core/helpers');
 
 function textField(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -36,13 +37,13 @@ exports.register = async (req, res) => {
   const guestOrderIds = req.session.guestOrderIds || [];
   let guestPhoneHolder = null;
   if (!username) errors.push('Tên đăng nhập không được trống.');
-  else if (username.length > 50) errors.push('Tên đăng nhập không được vượt quá 50 ký tự.');
+  else if (!/^[A-Za-z0-9_]{3,50}$/.test(username) && !isEmail(username)) errors.push('Tên đăng nhập gồm 3-50 ký tự chữ không dấu, số hoặc gạch dưới (không ký tự đặc biệt), hoặc là một email hợp lệ.');
   if (!fullName) errors.push('Họ tên không được trống.');
   else if (fullName.length > 100) errors.push('Họ tên không được vượt quá 100 ký tự.');
   if (email.length > 150) errors.push('Email không được vượt quá 150 ký tự.');
-  else if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('Email không hợp lệ.');
+  else if (email && !isEmail(email)) errors.push('Email không hợp lệ.');
   // SĐT không bắt buộc khi tạo tài khoản - chỉ bắt buộc ở bước chốt đơn hàng. Có nhập thì phải đúng định dạng.
-  if (phone && !/^0\d{9,10}$/.test(phone)) errors.push('Số điện thoại không hợp lệ (bắt đầu bằng 0, 10-11 số).');
+  if (phone && !isPhone(phone)) errors.push('Số điện thoại không hợp lệ (bắt đầu bằng 0, gồm 10 số).');
   if (password.length < 6) errors.push('Mật khẩu phải có ít nhất 6 ký tự.');
   else if (Buffer.byteLength(password, 'utf8') > 72) errors.push('Mật khẩu không được vượt quá 72 byte.');
   if (password !== confirmPassword) errors.push('Mật khẩu nhập lại không khớp.');

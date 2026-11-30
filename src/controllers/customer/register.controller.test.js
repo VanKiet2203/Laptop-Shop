@@ -169,6 +169,18 @@ test('malformed body values and values beyond schema limits do not start a trans
       body: { ...validBody, username: ['unexpected'] },
     },
     {
+      name: 'username with accents',
+      body: { ...validBody, username: 'nguyễnvăn' },
+    },
+    {
+      name: 'username with special characters',
+      body: { ...validBody, username: 'user.name-1' },
+    },
+    {
+      name: 'username with a space',
+      body: { ...validBody, username: 'user name' },
+    },
+    {
       name: 'missing request body',
       body: null,
     },
@@ -370,4 +382,20 @@ test('transactional audit surfaces DB errors as AUDIT_WRITE_FAILED', async () =>
     ),
     (error) => error.code === 'AUDIT_WRITE_FAILED' && error.cause === databaseError,
   );
+});
+
+test('register rejects bad usernames, 11-digit phones and non-ASCII emails without touching the DB', async () => {
+  for (const [patch, pattern] of [
+    [{ username: 'a b' }, /Tên đăng nhập/],
+    [{ username: 'ab' }, /Tên đăng nhập/],
+    [{ username: 'nguyễn' }, /Tên đăng nhập/],
+    [{ phone: '09123456789' }, /Số điện thoại/],
+    [{ email: 'nguyễn@example.com' }, /Email/],
+  ]) {
+    const { req, res } = request({ ...validBody, ...patch });
+    await registerController.register(req, res);
+    assert.equal(res.rendered.view, 'customer/register', JSON.stringify(patch));
+    assert.match(res.rendered.data.errors.join(' '), pattern);
+    assert.equal(events.length, 0);
+  }
 });

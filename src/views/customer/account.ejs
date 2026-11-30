@@ -49,7 +49,7 @@
         </div>
         <div class="col-md-6">
           <label class="form-label" for="account-phone">Số điện thoại <span class="text-muted fw-normal">(chỉ bắt buộc khi đặt hàng)</span></label>
-          <input id="account-phone" name="phone" type="tel" class="form-control" maxlength="15" pattern="0[0-9]{9,10}" placeholder="09xxxxxxxx" value="<%= v('Phone', 'phone') %>">
+          <input id="account-phone" name="phone" type="tel" class="form-control" maxlength="15" pattern="0[0-9]{9}" placeholder="09xxxxxxxx" value="<%= v('Phone', 'phone') %>">
         </div>
         <div class="col-12">
           <label class="form-label" for="account-email">Email <span class="text-muted fw-normal">(không bắt buộc)</span></label>
@@ -75,7 +75,7 @@
           </div>
           <div class="col-md-6">
             <label class="form-label" for="address-receiver-phone">Số điện thoại người nhận</label>
-            <input id="address-receiver-phone" name="receiverPhone" type="tel" class="form-control" maxlength="15" pattern="0[0-9]{9,10}" required>
+            <input id="address-receiver-phone" name="receiverPhone" type="tel" class="form-control" maxlength="15" pattern="0[0-9]{9}" required>
           </div>
           <div class="col-md-6">
             <label class="form-label" for="address-province">Tỉnh/Thành phố</label>

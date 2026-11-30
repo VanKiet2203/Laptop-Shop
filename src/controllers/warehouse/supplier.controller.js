@@ -2,7 +2,7 @@
 const Supplier = require('../../models/supplier.model');
 const audit = require('../../models/audit.model');
 const db = require('../../config/db');
-const { parseId } = require('../../core/helpers');
+const { parseId, isEmail, isContactPhone } = require('../../core/helpers');
 
 const NOT_FOUND = { layout: 'layouts/warehouse', title: 'Không tìm thấy' };
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -23,8 +23,8 @@ function parseForm(body) {
   else if (d.supplierName.length > 200) errors.push('Tên nhà cung cấp tối đa 200 ký tự.');
   if (d.taxCode && !/^[0-9]{10}(-[0-9]{3})?$/.test(d.taxCode)) errors.push('Mã số thuế gồm 10 chữ số (hoặc 13 số dạng 0123456789-001).');
   if (d.contactName.length > 100) errors.push('Tên người liên hệ tối đa 100 ký tự.');
-  if (d.phone && !/^\+?[0-9]{8,14}$/.test(d.phone)) errors.push('Số điện thoại không hợp lệ.');
-  if (d.email && (d.email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))) errors.push('Email không hợp lệ.');
+  if (d.phone && !isContactPhone(d.phone)) errors.push('Số điện thoại không hợp lệ (8-14 chữ số, có thể bắt đầu bằng +).');
+  if (d.email && !isEmail(d.email)) errors.push('Email không hợp lệ.');
   if (d.address.length > 255) errors.push('Địa chỉ tối đa 255 ký tự.');
   if (!Number.isInteger(d.paymentTermDays) || d.paymentTermDays < 0 || d.paymentTermDays > 365) errors.push('Hạn thanh toán là số ngày từ 0 đến 365.');
   return { value: d, errors };

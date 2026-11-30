@@ -65,7 +65,7 @@
             </div>
             <div class="col-md-6">
               <label class="form-label" for="co-phone">Số điện thoại <span class="req">*</span></label>
-              <input id="co-phone" name="receiverPhone" type="tel" class="form-control" maxlength="15" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxx" pattern="0[0-9]{9,10}" value="<%= val('receiverPhone', profile ? profile.Phone : '') %>" <%= useSaved ? '' : 'required' %>>
+              <input id="co-phone" name="receiverPhone" type="tel" class="form-control" maxlength="15" inputmode="tel" autocomplete="tel" placeholder="09xxxxxxxx" pattern="0[0-9]{9}" value="<%= val('receiverPhone', profile ? profile.Phone : '') %>" <%= useSaved ? '' : 'required' %>>
             </div>
             <div class="col-md-6">
               <label class="form-label" for="co-province">Tỉnh/Thành phố <span class="req">*</span></label>

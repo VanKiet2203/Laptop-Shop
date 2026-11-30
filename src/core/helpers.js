@@ -34,6 +34,16 @@ const RECEIPT_STATUS = {
   Posted: { label: 'Đã nhập kho', cls: 'success' },
   Cancelled: { label: 'Đã huỷ', cls: 'secondary' },
 };
+// GoodsIssues.Status / Reason (phiếu xuất kho không qua bán hàng)
+const ISSUE_STATUS = {
+  Draft: { label: 'Nháp', cls: 'warning' },
+  Posted: { label: 'Đã xuất kho', cls: 'success' },
+  Cancelled: { label: 'Đã huỷ', cls: 'secondary' },
+};
+const ISSUE_REASON = {
+  Damaged: { label: 'Hàng hỏng / huỷ', serialStatus: 'Defective' },
+  ReturnVendor: { label: 'Trả nhà cung cấp', serialStatus: 'SentToVendor' },
+};
 const PAYMENT_METHOD = { COD: 'Thanh toán khi nhận hàng', BankTransfer: 'Chuyển khoản ngân hàng', Card: 'Thẻ', Installment: 'Trả góp', Cash: 'Tiền mặt', Stripe: 'Thẻ qua Stripe' };
 
 // Phương thức khách trả tiền NGAY sau khi đặt (QR / thẻ). COD trả khi nhận hàng; Trả góp / Thẻ do nhân viên xác nhận thanh toán.
@@ -183,8 +193,17 @@ const parseDateStr = (s) => {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? m[0] : '';
 };
 
+/** Email hợp lệ (chỉ ký tự ASCII, có tên miền + TLD), tối đa 150 ký tự - dùng chung mọi form */
+const EMAIL_RE = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const isEmail = (s) => typeof s === 'string' && s.length <= 150 && EMAIL_RE.test(s);
+
+/** Số điện thoại di động VN: bắt đầu bằng 0, đúng 10 chữ số */
+const isPhone = (s) => typeof s === 'string' && /^0\d{9}$/.test(s);
+/** Số liên hệ nhà cung cấp: 10 số nội địa hoặc dạng quốc tế +84... (8-14 chữ số) */
+const isContactPhone = (s) => typeof s === 'string' && (isPhone(s) || /^\+?[0-9]{8,14}$/.test(s));
+
 module.exports = {
-  parseId, parseDateStr, SERIAL_STATUS, RECEIPT_STATUS, fmtAxis,
+  isEmail, isPhone, isContactPhone, parseId, parseDateStr, SERIAL_STATUS, RECEIPT_STATUS, ISSUE_STATUS, ISSUE_REASON, fmtAxis,
   ico, fmtMoney, fmtMoneyShort, fmtDate, fmtDateTime, ORDER_STATUS, PAYMENT_STATUS, PAYMENT_METHOD,
   paginate, isBusinessError, slugify, productImage, installmentPlan, orderStage, orderSteps, orderBadge,
 };

@@ -3,6 +3,7 @@
 const sepay = require('../../core/sepay');
 const SepayTxn = require('../../models/sepay.model');
 const { ingest, parseDate } = require('../../core/sepaySync');
+const { parseId } = require('../../core/helpers');
 
 const isCustomer = (req) => Boolean(req.session.user && req.session.user.customerId);
 
@@ -37,8 +38,8 @@ exports.webhook = async (req, res) => {
 
 // GET /checkout/sepay/status?orderId=...   (trang QR hỏi định kỳ xem đã nhận tiền chưa)
 exports.status = async (req, res) => {
-  const orderId = Number.parseInt(req.query.orderId, 10);
-  const o = Number.isInteger(orderId) ? await SepayTxn.paymentState(orderId) : null;
+  const orderId = parseId(req.query.orderId);
+  const o = orderId != null ? await SepayTxn.paymentState(orderId) : null;
   const mine = o && (isCustomer(req)
     ? o.CustomerId === req.session.user.customerId
     : (req.session.guestOrderIds || []).includes(o.OrderId));

@@ -49,7 +49,7 @@ exports.login = async (req, res) => {
     return res.redirect('/auth/login');
   }
   const acc = await Account.findForLogin(name);
-  const ok = acc && acc.IsActive && (await bcrypt.compare(String(password), acc.PasswordHash));
+  const ok = acc && acc.IsActive && typeof password === 'string' && password.length <= 200 && (await bcrypt.compare(password, acc.PasswordHash));
   if (!ok) {
     rateLimit.hit(pairKey, Infinity, LOGIN_WINDOW);
     rateLimit.hit(userKey, Infinity, LOGIN_WINDOW);

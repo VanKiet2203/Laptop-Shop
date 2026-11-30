@@ -161,6 +161,97 @@ BEGIN
 END
 GO
 
+/* ---------- STORED PROCEDURE: XUẤT KHO (không qua bán hàng) ---------- */
+-- Chốt phiếu xuất: Draft -> Posted. Trừ tồn, chuyển Serial đã chọn khỏi kho (Defective hoặc SentToVendor), ghi sổ kho.
+-- Node phải INSERT sẵn GoodsIssues(Draft) + GoodsIssueDetails + GoodsIssueSerials trong 1 transaction.
+-- Không xuất phần đang giữ chỗ cho đơn chờ duyệt (QtyReserved); xuất bán theo đơn hàng vẫn đi qua sp_ApproveOrder.
+CREATE PROCEDURE dbo.sp_PostGoodsIssue
+    @IssueId   INT,
+    @AccountId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRAN;
+
+    DECLARE @Status VARCHAR(10), @Reason VARCHAR(12), @IssueNo VARCHAR(20), @Sku VARCHAR(40), @Msg NVARCHAR(400);
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Accounts WHERE AccountId = @AccountId AND IsActive = 1)
+        THROW 50039, N'Tài khoản thực hiện không hợp lệ hoặc đã bị khoá.', 1;
+
+    SELECT @Status = Status, @Reason = Reason, @IssueNo = IssueNo
+    FROM dbo.GoodsIssues WITH (UPDLOCK, ROWLOCK) WHERE IssueId = @IssueId;
+
+    IF @Status IS NULL THROW 50080, N'Phiếu xuất không tồn tại.', 1;
+    IF @Status <> 'Draft' THROW 50081, N'Chỉ chốt được phiếu xuất ở trạng thái Nháp.', 1;
+    IF NOT EXISTS (SELECT 1 FROM dbo.GoodsIssueDetails WHERE IssueId = @IssueId)
+        THROW 50082, N'Phiếu xuất chưa có dòng chi tiết.', 1;
+
+    -- Chụp một lần các dòng của phiếu và khoá sản phẩm; mọi bước sau chỉ đọc từ #Lines
+    SELECT d.IssueDetailId, d.ProductId, d.Quantity, p.Sku, p.IsSerialTracked, p.CostPrice, p.QtyOnHand, p.QtyReserved
+    INTO #Lines
+    FROM dbo.GoodsIssueDetails d
+    JOIN dbo.Products p WITH (UPDLOCK, HOLDLOCK) ON p.ProductId = d.ProductId
+    WHERE d.IssueId = @IssueId;
+
+    SELECT TOP (1) @Sku = Sku FROM #Lines WHERE QtyOnHand - QtyReserved < Quantity ORDER BY IssueDetailId;
+    IF @Sku IS NOT NULL
+    BEGIN
+        SET @Msg = CONCAT(N'Không đủ tồn khả dụng để xuất sản phẩm ', @Sku, N' (phần đang giữ chỗ cho đơn hàng không được xuất).');
+        THROW 50083, @Msg, 1;
+    END
+
+    -- Sản phẩm quản lý theo Serial: số Serial chọn phải đúng bằng số lượng xuất
+    SELECT TOP (1) @Sku = l.Sku
+    FROM #Lines l
+    WHERE l.IsSerialTracked = 1
+      AND l.Quantity <> (SELECT COUNT(*) FROM dbo.GoodsIssueSerials s WHERE s.IssueDetailId = l.IssueDetailId)
+    ORDER BY l.IssueDetailId;
+    IF @Sku IS NOT NULL
+    BEGIN
+        SET @Msg = CONCAT(N'Số lượng Serial chọn không khớp số lượng xuất của sản phẩm ', @Sku, N'.');
+        THROW 50084, @Msg, 1;
+    END
+
+    -- Sản phẩm không quản lý theo Serial thì không được gắn Serial
+    IF EXISTS (SELECT 1 FROM #Lines l JOIN dbo.GoodsIssueSerials s ON s.IssueDetailId = l.IssueDetailId WHERE l.IsSerialTracked = 0)
+        THROW 50084, N'Sản phẩm không quản lý theo Serial thì không được chọn Serial.', 1;
+
+    -- Chuyển Serial ra khỏi kho; chỉ Serial còn "Trong kho" và đúng sản phẩm mới được xuất (đếm lại để phát hiện Serial đã bị bán/đổi trạng thái)
+    DECLARE @Linked INT = (SELECT COUNT(*) FROM dbo.GoodsIssueSerials s JOIN #Lines l ON l.IssueDetailId = s.IssueDetailId);
+    DECLARE @Moved TABLE (SerialId BIGINT);
+    UPDATE ps SET ps.Status = CASE @Reason WHEN 'ReturnVendor' THEN 'SentToVendor' ELSE 'Defective' END
+    OUTPUT inserted.SerialId INTO @Moved
+    FROM dbo.ProductSerials ps
+    JOIN dbo.GoodsIssueSerials s ON s.SerialId = ps.SerialId
+    JOIN #Lines l ON l.IssueDetailId = s.IssueDetailId AND l.ProductId = ps.ProductId
+    WHERE ps.Status = 'InStock';
+    IF (SELECT COUNT(*) FROM @Moved) <> @Linked
+        THROW 50085, N'Có Serial không còn trong kho hoặc không thuộc sản phẩm của phiếu (đã bán, đã xuất hoặc đã đổi trạng thái).', 1;
+
+    UPDATE p SET p.QtyOnHand = p.QtyOnHand - l.Quantity, p.UpdatedAt = SYSDATETIME()
+    FROM dbo.Products p
+    JOIN #Lines l ON l.ProductId = p.ProductId;
+
+    UPDATE d SET d.UnitCost = l.CostPrice
+    FROM dbo.GoodsIssueDetails d
+    JOIN #Lines l ON l.IssueDetailId = d.IssueDetailId;
+
+    INSERT INTO dbo.AuditLogs (AccountId, Action, EntityName, EntityId, Detail)
+    SELECT @AccountId, 'STOCK_OUT', 'Product', CAST(l.ProductId AS VARCHAR(50)),
+           CONCAT(N'Xuất kho -', l.Quantity, N' theo phiếu xuất ', @IssueNo,
+                  CASE @Reason WHEN 'ReturnVendor' THEN N' (trả nhà cung cấp)' ELSE N' (hàng hỏng/huỷ)' END)
+    FROM #Lines l;
+
+    UPDATE dbo.GoodsIssues SET Status = 'Posted' WHERE IssueId = @IssueId;
+
+    INSERT INTO dbo.AuditLogs (AccountId, Action, EntityName, EntityId, Detail)
+    VALUES (@AccountId, 'POST', 'GoodsIssue', CAST(@IssueId AS VARCHAR(50)), N'Chốt phiếu xuất kho (Draft -> Posted)');
+
+    COMMIT TRAN;
+END
+GO
+
 /* ---------- STORED PROCEDURE: ĐẶT HÀNG ---------- */
 -- Dùng chung cho khách ĐÃ đăng nhập (đọc giỏ trong DB) và khách CHƯA đăng nhập (giỏ lưu trong session, gửi lên dạng JSON).
 -- Thông tin người nhận (tên / SĐT / địa chỉ) chỉ bắt buộc ở bước chốt đơn này, không bắt buộc lúc tạo tài khoản.

@@ -79,3 +79,12 @@ test('remove returns the new subtotal and an empty flag', async () => {
   assert.equal(res.body.empty, true);
   assert.equal(res.body.count, 0);
 });
+
+test('update never accepts a negative or absurd quantity', async () => {
+  const neg = ajax({ productId: '1', qty: '-5' }, { cart: [{ productId: 1, qty: 2 }] });
+  await controller.update(neg.req, neg.res);
+  assert.equal(neg.res.body.removed, true, 'số âm coi như xoá dòng');
+  const huge = ajax({ productId: '1', qty: '99999999999' }, { cart: [{ productId: 1, qty: 2 }] });
+  await controller.update(huge.req, huge.res);
+  assert.equal(huge.res.body.qty, 5, 'bị chặn bởi tồn kho');
+});

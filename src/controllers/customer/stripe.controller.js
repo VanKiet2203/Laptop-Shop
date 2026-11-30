@@ -1,3 +1,4 @@
+const { parseId } = require('../../core/helpers');
 // MODULE 3 - KHÁCH MUA HÀNG: thanh toán thẻ qua Stripe Checkout (test mode)
 // Đơn luôn được tạo trước (PaymentStatus = Pending); chỉ khi Stripe xác nhận ĐÃ THU TIỀN mới chuyển sang Paid.
 // Có 2 đường xác nhận, cùng gọi settle(): trang quay về (return) và webhook - thủ tục SQL idempotent nên gọi cả hai không sao.
@@ -17,8 +18,8 @@ exports.startSession = async (order) => (await stripe.createCheckoutSession(orde
 
 /** Phiên Stripe đã thu tiền và khớp đơn -> đánh dấu Paid. Trả về đơn nếu thanh toán hợp lệ, ngược lại null. */
 async function settle(session) {
-  const orderId = Number.parseInt(session && session.metadata && session.metadata.orderId, 10);
-  if (!Number.isInteger(orderId)) return null;
+  const orderId = parseId(session && session.metadata && session.metadata.orderId);
+  if (orderId == null) return null;
   const order = await CustomerOrder.findAfterPlace(orderId);
   if (!order || order.PaymentMethod !== 'Stripe' || !stripe.isPaidFor(session, order)) return null;
   await CustomerOrder.markPaidByGateway(orderId, session.payment_intent || session.id);
@@ -44,8 +45,8 @@ exports.returnFromStripe = async (req, res) => {
 
 // POST /checkout/stripe/pay   body: orderId   (thanh toán lại khi lần trước chưa hoàn tất)
 exports.pay = async (req, res) => {
-  const orderId = Number.parseInt(req.body && req.body.orderId, 10);
-  const order = Number.isInteger(orderId) ? await CustomerOrder.findAfterPlace(orderId) : null;
+  const orderId = parseId(req.body && req.body.orderId);
+  const order = orderId != null ? await CustomerOrder.findAfterPlace(orderId) : null;
   if (!order || !owns(req, order)) return res.redirect('/');
   const back = isCustomer(req) ? `/orders/${order.OrderId}` : '/checkout/success';
   if (order.PaymentMethod !== 'Stripe' || order.PaymentStatus !== 'Pending' || order.Status === 'Cancelled' || !stripe.enabled()) {

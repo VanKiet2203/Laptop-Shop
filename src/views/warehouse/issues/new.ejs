@@ -1,0 +1,186 @@
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+  <p class="text-muted mb-0">Dùng để xuất kho <strong>hàng hỏng/huỷ</strong> hoặc <strong>trả lại nhà cung cấp</strong>. Phiếu lưu ở trạng thái <strong>Nháp</strong>; chỉ khi bấm "Chốt phiếu" thì tồn kho giảm và Serial được chuyển khỏi kho. Xuất bán cho khách do nhân viên bán hàng duyệt đơn.</p>
+  <a href="/warehouse/issues" class="btn btn-outline-secondary">Quay lại danh sách</a>
+</div>
+<% if (errors.length) { %>
+  <div class="alert alert-danger"><strong>Chưa lưu được phiếu:</strong><ul class="mb-0 mt-1"><% errors.forEach(function (e) { %><li><%= e %></li><% }) %></ul></div>
+<% } %>
+
+<form method="post" action="/warehouse/issues" id="issue-form" novalidate>
+  <input type="hidden" name="itemsJson" id="items-json">
+  <div class="card mb-4">
+    <div class="card-header bg-white fw-semibold">Thông tin phiếu</div>
+    <div class="card-body row g-3">
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="is-reason">Lý do xuất kho <span class="text-danger">*</span></label>
+        <select id="is-reason" name="reason" class="form-select" required>
+          <% Object.keys(ISSUE_REASON).forEach(function (k) { %><option value="<%= k %>" <%= draft.reason === k ? 'selected' : '' %>><%= ISSUE_REASON[k].label %></option><% }) %>
+        </select>
+        <div class="form-text" id="reason-hint"></div>
+      </div>
+      <div class="col-12 col-md-4" id="supplier-wrap">
+        <label class="form-label" for="is-supplier">Nhà cung cấp nhận hàng trả <span class="text-danger">*</span></label>
+        <select id="is-supplier" name="supplierId" class="form-select">
+          <option value="">Chọn nhà cung cấp</option>
+          <% suppliers.forEach(function (s) { %><option value="<%= s.SupplierId %>" <%= String(draft.supplierId) === String(s.SupplierId) ? 'selected' : '' %>><%= s.SupplierName %></option><% }) %>
+        </select>
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="is-note">Ghi chú</label>
+        <input id="is-note" name="note" class="form-control" maxlength="255" value="<%= draft.note %>" placeholder="Ví dụ: màn hình lỗi sau kiểm tra">
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <span class="fw-semibold">Sản phẩm xuất</span>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="add-line"><%- ico('plus') %> Thêm dòng</button>
+    </div>
+    <div class="card-body">
+      <div id="lines"></div>
+      <div class="border-top pt-3 text-muted small"><span id="line-count">0</span> dòng · <span id="qty-count">0</span> sản phẩm xuất. Chỉ xuất được phần <strong>khả dụng</strong> (tồn thực trừ phần đang giữ chỗ cho đơn hàng).</div>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit"><%- ico('check') %> Lưu phiếu nháp</button>
+    <a class="btn btn-outline-secondary" href="/warehouse/issues">Huỷ</a>
+  </div>
+</form>
+
+<script type="application/json" id="products-data"><%- productsJson %></script>
+<script type="application/json" id="draft-data"><%- draftJson %></script>
+<script>
+(function () {
+  var products = JSON.parse(document.getElementById('products-data').textContent);
+  var draft = JSON.parse(document.getElementById('draft-data').textContent);
+  var byId = {}; products.forEach(function (p) { byId[p.ProductId] = p; });
+  var box = document.getElementById('lines');
+  var reasonEl = document.getElementById('is-reason');
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var optionHtml = '<option value="">Chọn sản phẩm</option>' + products.map(function (p) {
+    return '<option value="' + p.ProductId + '">' + esc(p.Sku + ' — ' + p.ProductName) + (p.IsSerialTracked ? ' [Serial]' : '') + '</option>';
+  }).join('');
+
+  function serialsOf(row) { return row.querySelector('.f-serials').value.split(/[\s,;]+/).filter(Boolean); }
+
+  function syncReason() {
+    var ret = reasonEl.value === 'ReturnVendor';
+    document.getElementById('supplier-wrap').classList.toggle('d-none', !ret);
+    document.getElementById('reason-hint').textContent = ret
+      ? 'Serial xuất sẽ chuyển sang trạng thái "Gửi hãng".'
+      : 'Serial xuất sẽ chuyển sang trạng thái "Lỗi".';
+  }
+
+  function refresh() {
+    var rows = box.querySelectorAll('.line-row'); var qtyAll = 0;
+    rows.forEach(function (row, i) {
+      row.querySelector('.line-no').textContent = 'Dòng ' + (i + 1);
+      var p = byId[row.querySelector('.f-product').value];
+      var qty = parseInt(row.querySelector('.f-qty').value, 10) || 0;
+      var tracked = !!(p && p.IsSerialTracked);
+      row.querySelector('.serial-wrap').classList.toggle('d-none', !tracked);
+      if (p) {
+        var hint = row.querySelector('.stock-hint');
+        hint.textContent = 'Tồn ' + p.QtyOnHand + ' · giữ chỗ ' + p.QtyReserved + ' · khả dụng ' + p.Available;
+        hint.className = 'form-text stock-hint' + (qty > p.Available ? ' text-danger' : '');
+        row.querySelector('.f-qty').max = p.Available;
+      }
+      if (tracked) {
+        var n = serialsOf(row).length; var info = row.querySelector('.serial-count');
+        info.textContent = n + '/' + qty + ' Serial'; info.className = 'serial-count small ' + (n === qty ? 'text-success' : 'text-danger');
+        var chosen = {}; serialsOf(row).forEach(function (s) { chosen[s.toUpperCase()] = true; });
+        row.querySelectorAll('.serial-chip').forEach(function (c) { c.classList.toggle('active', !!chosen[c.dataset.serial.toUpperCase()]); });
+      }
+      qtyAll += qty;
+    });
+    document.getElementById('line-count').textContent = rows.length;
+    document.getElementById('qty-count').textContent = qtyAll;
+  }
+
+  function loadSuggestions(row) {
+    var pid = row.querySelector('.f-product').value; var wrap = row.querySelector('.chips');
+    wrap.innerHTML = ''; if (!pid || !byId[pid] || !byId[pid].IsSerialTracked) return;
+    fetch('/warehouse/issues/serials?productId=' + encodeURIComponent(pid), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (row.querySelector('.f-product').value !== pid) return;
+        (d.serials || []).forEach(function (s) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'serial-chip'; b.dataset.serial = s; b.textContent = s; wrap.appendChild(b);
+        });
+        refresh();
+      }).catch(function () {});
+  }
+
+  function addLine(data) {
+    data = data || {};
+    var row = document.createElement('div'); row.className = 'line-row mb-3 pb-3 border-bottom';
+    row.innerHTML =
+      '<div class="d-flex justify-content-between align-items-center mb-2"><strong class="line-no"></strong>' +
+      '<button type="button" class="btn btn-sm btn-outline-danger rm-line" aria-label="Xoá dòng">Xoá dòng</button></div>' +
+      '<div class="row g-2">' +
+      '<div class="col-12 col-lg-8"><label class="form-label small mb-1">Sản phẩm</label><select class="form-select f-product">' + optionHtml + '</select><div class="form-text stock-hint"></div></div>' +
+      '<div class="col-6 col-lg-4"><label class="form-label small mb-1">Số lượng xuất</label><input type="number" min="1" max="10000" step="1" class="form-control f-qty tabular-nums" value="1"></div>' +
+      '<div class="col-12 serial-wrap d-none"><label class="form-label small mb-1">Số Serial xuất (bấm để chọn từ kho, hoặc gõ mỗi dòng một Serial) <span class="serial-count small"></span></label>' +
+      '<div class="chips mb-1"></div>' +
+      '<textarea class="form-control serial-box f-serials" rows="2" spellcheck="false"></textarea></div></div>';
+    box.appendChild(row);
+    if (data.productId) row.querySelector('.f-product').value = String(data.productId);
+    if (data.qty) row.querySelector('.f-qty').value = data.qty;
+    if (data.serials) row.querySelector('.f-serials').value = data.serials;
+    loadSuggestions(row);
+    refresh();
+  }
+
+  box.addEventListener('change', function (e) {
+    if (e.target.classList.contains('f-product')) { var row = e.target.closest('.line-row'); row.querySelector('.f-serials').value = ''; loadSuggestions(row); }
+    refresh();
+  });
+  box.addEventListener('input', refresh);
+  box.addEventListener('click', function (e) {
+    var rm = e.target.closest('.rm-line');
+    if (rm) { rm.closest('.line-row').remove(); refresh(); return; }
+    var chip = e.target.closest('.serial-chip');
+    if (chip) {
+      var row = chip.closest('.line-row'); var ta = row.querySelector('.f-serials'); var s = chip.dataset.serial;
+      var list = serialsOf(row); var at = list.map(function (x) { return x.toUpperCase(); }).indexOf(s.toUpperCase());
+      if (at >= 0) list.splice(at, 1); else list.push(s);
+      ta.value = list.join('\n');
+      row.querySelector('.f-qty').value = Math.max(1, list.length);
+      refresh();
+    }
+  });
+  document.getElementById('add-line').addEventListener('click', function () { addLine(); });
+  reasonEl.addEventListener('change', syncReason);
+
+  document.getElementById('issue-form').addEventListener('submit', function (e) {
+    var items = []; var seen = {}; var problem = '';
+    box.querySelectorAll('.line-row').forEach(function (row, i) {
+      var pid = row.querySelector('.f-product').value; var p = byId[pid];
+      var qty = parseInt(row.querySelector('.f-qty').value, 10);
+      if (!p) { problem = problem || 'Dòng ' + (i + 1) + ': chưa chọn sản phẩm.'; return; }
+      if (seen[pid]) { problem = problem || 'Sản phẩm ' + p.Sku + ' bị lặp ở nhiều dòng, hãy gộp lại.'; return; }
+      seen[pid] = true;
+      if (!(qty >= 1)) { problem = problem || 'Dòng ' + (i + 1) + ': số lượng phải từ 1 trở lên.'; return; }
+      if (qty > p.Available) { problem = problem || 'Dòng ' + (i + 1) + ' (' + p.Sku + '): chỉ còn ' + p.Available + ' sản phẩm khả dụng.'; return; }
+      var serials = p.IsSerialTracked ? serialsOf(row) : [];
+      if (p.IsSerialTracked && serials.length !== qty) { problem = problem || 'Dòng ' + (i + 1) + ' (' + p.Sku + '): cần chọn đúng ' + qty + ' Serial, đang có ' + serials.length + '.'; return; }
+      items.push({ productId: Number(pid), qty: qty, serials: serials });
+    });
+    if (!problem && !items.length) problem = 'Hãy thêm ít nhất một dòng sản phẩm.';
+    if (reasonEl.value === 'ReturnVendor' && !document.getElementById('is-supplier').value) problem = problem || 'Hãy chọn nhà cung cấp nhận hàng trả.';
+    if (problem) { e.preventDefault(); alert(problem); return; }
+    document.getElementById('items-json').value = JSON.stringify(items);
+  });
+
+  syncReason();
+  if (draft && draft.items && draft.items.length) draft.items.forEach(addLine); else addLine();
+})();
+</script>
+<style>
+  .chips { max-height: 7.5rem; overflow: auto; display: flex; flex-wrap: wrap; gap: .35rem; }
+  .serial-chip { font: inherit; font-size: .8rem; padding: .2rem .65rem; border-radius: 999px; border: 1px solid #c9ccd1; background: #fff; color: #333; cursor: pointer; transition: background-color .12s, color .12s; }
+  .serial-chip:hover { background: #f3e9e4; }
+  .serial-chip.active { background: #9a3412; border-color: #9a3412; color: #fff; }
+</style>

@@ -2,17 +2,7 @@
 const Attribute = require('../../models/attribute.model');
 const audit = require('../../models/audit.model');
 const db = require('../../config/db');
-
-function parseId(value) {
-  const id = Number(value);
-  return String(value).length <= 10
-    && /^\d+$/.test(String(value))
-    && Number.isSafeInteger(id)
-    && id > 0
-    && id <= 2147483647
-    ? id
-    : null;
-}
+const { parseId } = require('../../core/helpers');
 
 function parseForm(body) {
   const attrCode = String(body.attrCode || '').trim().toUpperCase();

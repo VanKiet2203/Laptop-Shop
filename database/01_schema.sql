@@ -26,6 +26,7 @@ GO
 CREATE SEQUENCE dbo.sq_OrderNo   AS INT START WITH 1 INCREMENT BY 1;
 CREATE SEQUENCE dbo.sq_InvoiceNo AS INT START WITH 1 INCREMENT BY 1;
 CREATE SEQUENCE dbo.sq_ReceiptNo AS INT START WITH 1 INCREMENT BY 1;
+CREATE SEQUENCE dbo.sq_IssueNo AS INT START WITH 1 INCREMENT BY 1;
 GO
 
 /* =====================================================================
@@ -181,11 +182,14 @@ CREATE INDEX IX_Audit_Entity ON dbo.AuditLogs(EntityName, EntityId) INCLUDE (Act
 -- [Table] Sessions: Phiên đăng nhập / giỏ hàng khách vãng lai (lưu trong SQL để restart server không mất phiên)
 CREATE TABLE dbo.Sessions (
     SessionId       VARCHAR(128)  NOT NULL,       -- Mã phiên (cookie connect.sid đã ký, bỏ phần chữ ký)
+    AccountId       INT           NULL,           -- Tài khoản đang đăng nhập trong phiên (NULL = khách chưa đăng nhập); xoá tài khoản thì xoá luôn phiên
     Data            NVARCHAR(MAX) NOT NULL,       -- Nội dung phiên (JSON)
     ExpiresAt       DATETIME2(0)  NOT NULL,       -- Hết hạn lúc
-    CONSTRAINT PK_Sessions PRIMARY KEY (SessionId)
+    CONSTRAINT PK_Sessions PRIMARY KEY (SessionId),
+    CONSTRAINT FK_Sessions_Account FOREIGN KEY (AccountId) REFERENCES dbo.Accounts(AccountId) ON DELETE CASCADE
 );
 CREATE INDEX IX_Sessions_Expires ON dbo.Sessions(ExpiresAt);
+CREATE INDEX IX_Sessions_Account ON dbo.Sessions(AccountId) WHERE AccountId IS NOT NULL;
 
 GO
 
@@ -380,6 +384,54 @@ CREATE TABLE dbo.ProductSerials (
 CREATE UNIQUE INDEX UX_Serial_Imei ON dbo.ProductSerials(Imei) WHERE Imei IS NOT NULL;
 CREATE INDEX IX_Serial_ProductStatus ON dbo.ProductSerials(ProductId, Status);
 CREATE INDEX IX_Serial_GRD ON dbo.ProductSerials(ReceiptDetailId);
+
+-- [Table] GoodsIssues: Phiếu xuất kho (xuất không qua bán hàng: hàng hỏng/huỷ hoặc trả lại nhà cung cấp; xuất bán đi theo đơn hàng)
+CREATE TABLE dbo.GoodsIssues (
+    IssueId         INT IDENTITY(1,1) NOT NULL,   -- Mã phiếu xuất
+    IssueNo         VARCHAR(20)   NOT NULL,       -- Số phiếu (PX2611-00001)
+    Reason          VARCHAR(12)   NOT NULL,       -- Lý do xuất: Damaged (hàng hỏng/huỷ) / ReturnVendor (trả nhà cung cấp)
+    SupplierId      INT           NULL,           -- Nhà cung cấp nhận hàng trả (bắt buộc khi ReturnVendor)
+    EmployeeId      INT           NOT NULL,       -- Nhân viên lập phiếu
+    IssueDate       DATETIME2(0)  NOT NULL CONSTRAINT DF_GI_Date DEFAULT SYSDATETIME(), -- Ngày xuất
+    Status          VARCHAR(10)   NOT NULL CONSTRAINT DF_GI_Status DEFAULT 'Draft', -- Draft / Posted / Cancelled
+    Note            NVARCHAR(255) NULL,           -- Ghi chú
+    CONSTRAINT PK_GoodsIssues PRIMARY KEY (IssueId),
+    CONSTRAINT UQ_GI_No UNIQUE (IssueNo),
+    CONSTRAINT FK_GI_Supplier FOREIGN KEY (SupplierId) REFERENCES dbo.Suppliers(SupplierId),
+    CONSTRAINT FK_GI_Employee FOREIGN KEY (EmployeeId) REFERENCES dbo.Employees(EmployeeId),
+    CONSTRAINT CK_GI_Status CHECK (Status IN ('Draft','Posted','Cancelled')),
+    CONSTRAINT CK_GI_Reason CHECK (Reason IN ('Damaged','ReturnVendor')),
+    -- Trả hàng nhà cung cấp thì phải có nhà cung cấp; hàng hỏng/huỷ thì không gắn nhà cung cấp
+    CONSTRAINT CK_GI_Supplier CHECK ((Reason = 'ReturnVendor' AND SupplierId IS NOT NULL) OR (Reason = 'Damaged' AND SupplierId IS NULL))
+);
+CREATE INDEX IX_GI_Date ON dbo.GoodsIssues(IssueDate DESC);
+
+-- [Table] GoodsIssueDetails: Chi tiết phiếu xuất
+CREATE TABLE dbo.GoodsIssueDetails (
+    IssueDetailId   INT IDENTITY(1,1) NOT NULL,   -- Mã dòng chi tiết
+    IssueId         INT           NOT NULL,       -- Phiếu xuất
+    ProductId       INT           NOT NULL,       -- Sản phẩm
+    Quantity        INT           NOT NULL,       -- Số lượng xuất
+    UnitCost        DECIMAL(18,0) NOT NULL CONSTRAINT DF_GID_Cost DEFAULT 0, -- Giá vốn tại thời điểm lập/chốt phiếu
+    LineTotal       AS (Quantity * UnitCost) PERSISTED, -- Giá trị xuất (cột tính toán)
+    CONSTRAINT PK_GIDetails PRIMARY KEY (IssueDetailId),
+    CONSTRAINT UQ_GIDetails UNIQUE (IssueId, ProductId),
+    CONSTRAINT FK_GID_Issue FOREIGN KEY (IssueId) REFERENCES dbo.GoodsIssues(IssueId) ON DELETE CASCADE,
+    CONSTRAINT FK_GID_Product FOREIGN KEY (ProductId) REFERENCES dbo.Products(ProductId),
+    CONSTRAINT CK_GID_Qty CHECK (Quantity > 0),
+    CONSTRAINT CK_GID_Cost CHECK (UnitCost >= 0)
+);
+CREATE INDEX IX_GID_Product ON dbo.GoodsIssueDetails(ProductId);
+
+-- [Table] GoodsIssueSerials: Serial cụ thể được chọn xuất cho từng dòng phiếu (chỉ với sản phẩm quản lý theo Serial)
+CREATE TABLE dbo.GoodsIssueSerials (
+    IssueDetailId   INT           NOT NULL,       -- Dòng chi tiết phiếu xuất
+    SerialId        BIGINT        NOT NULL,       -- Cá thể sản phẩm được xuất
+    CONSTRAINT PK_GISerials PRIMARY KEY (IssueDetailId, SerialId),
+    CONSTRAINT FK_GIS_Detail FOREIGN KEY (IssueDetailId) REFERENCES dbo.GoodsIssueDetails(IssueDetailId) ON DELETE CASCADE,
+    CONSTRAINT FK_GIS_Serial FOREIGN KEY (SerialId) REFERENCES dbo.ProductSerials(SerialId)
+);
+CREATE INDEX IX_GIS_Serial ON dbo.GoodsIssueSerials(SerialId);
 
 -- (Bảng StockMovements đã bỏ để đơn giản hoá - lịch sử nhập/xuất có thể tra qua GoodsReceiptDetails + OrderDetails,
 --  biến động quan trọng vẫn được ghi vào AuditLogs)

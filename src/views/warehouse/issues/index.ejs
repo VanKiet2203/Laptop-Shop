@@ -1,0 +1,58 @@
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="kpi kpi-rust"><span class="kpi-icon"><%- ico('boxout') %></span><div class="kpi-label">Đã xuất tháng này</div><div class="kpi-value tabular-nums"><%= month.qty %> sản phẩm</div><div class="kpi-foot"><%= month.issues %> phiếu đã chốt · giá trị vốn <%= fmtMoney(month.value) %></div></div>
+  </div>
+  <div class="col-md-6">
+    <div class="kpi <%= counts.Draft ? 'kpi-amber' : 'kpi-ok' %>"><span class="kpi-icon"><%- ico('clock') %></span><div class="kpi-label">Phiếu nháp chờ chốt</div><div class="kpi-value tabular-nums"><%= counts.Draft %></div><div class="kpi-foot"><a href="?status=Draft">Xem các phiếu nháp</a></div></div>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-12 col-lg-3"><label class="form-label" for="is-q">Số phiếu hoặc NCC</label><input id="is-q" name="q" class="form-control" maxlength="30" value="<%= filters.q %>"></div>
+      <div class="col-6 col-lg-2"><label class="form-label" for="is-month">Tháng</label><input id="is-month" type="month" name="month" class="form-control" value="<%= filters.month %>"></div>
+      <div class="col-6 col-lg-3">
+        <label class="form-label" for="is-reason">Lý do</label>
+        <select id="is-reason" name="reason" class="form-select"><option value="">Tất cả</option>
+          <% Object.keys(ISSUE_REASON).forEach(function (k) { %><option value="<%= k %>" <%= filters.reason === k ? 'selected' : '' %>><%= ISSUE_REASON[k].label %></option><% }) %>
+        </select>
+      </div>
+      <div class="col-6 col-lg-2">
+        <label class="form-label" for="is-status">Trạng thái</label>
+        <select id="is-status" name="status" class="form-select"><option value="">Tất cả</option>
+          <% Object.keys(ISSUE_STATUS).forEach(function (k) { %><option value="<%= k %>" <%= filters.status === k ? 'selected' : '' %>><%= ISSUE_STATUS[k].label %></option><% }) %>
+        </select>
+      </div>
+      <div class="col-12 col-lg-2 d-flex gap-2">
+        <button class="btn btn-primary" type="submit"><%- ico('search') %> Lọc</button>
+        <a class="btn btn-outline-secondary" href="/warehouse/issues">Xoá</a>
+      </div>
+      <div class="col-12 d-flex justify-content-between align-items-center">
+        <span class="small text-muted tabular-nums"><%= pg.total %> phiếu</span>
+        <% if (currentUser.permissions.includes('issue.create')) { %><a class="btn btn-primary" href="/warehouse/issues/new"><%- ico('plus') %> Lập phiếu xuất</a><% } %>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="table-responsive">
+  <table class="table table-hover bg-white align-middle">
+    <thead><tr><th>Số phiếu</th><th>Lý do</th><th>Ngày xuất</th><th class="text-end">Dòng / SL</th><th class="text-end">Giá trị vốn</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
+    <tbody>
+      <% issues.forEach(function (r) { var st = ISSUE_STATUS[r.Status]; %>
+        <tr>
+          <td><span class="part-no"><%= r.IssueNo %></span><div class="small text-muted">Lập bởi <%= r.EmployeeName %></div></td>
+          <td><div class="fw-semibold"><%= ISSUE_REASON[r.Reason].label %></div><% if (r.SupplierName) { %><div class="small text-muted"><%= r.SupplierName %></div><% } %></td>
+          <td class="small tabular-nums"><%= fmtDateTime(r.IssueDate) %></td>
+          <td class="text-end tabular-nums"><%= r.LineCount %> / <%= r.TotalQty %></td>
+          <td class="text-end tabular-nums"><%= fmtMoney(r.TotalValue) %></td>
+          <td><span class="badge text-bg-<%= st.cls %>"><%= st.label %></span></td>
+          <td class="text-end"><a class="btn btn-sm <%= r.Status === 'Draft' ? 'btn-primary' : 'btn-outline-primary' %>" href="/warehouse/issues/<%= r.IssueId %>"><%= r.Status === 'Draft' ? 'Xem & chốt' : 'Chi tiết' %></a></td>
+        </tr>
+      <% }) %>
+      <% if (!issues.length) { %><tr><td colspan="7" class="text-center text-muted py-4">Không có phiếu xuất phù hợp.</td></tr><% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../../partials/pager', { pg: pg, query: filters }) %>

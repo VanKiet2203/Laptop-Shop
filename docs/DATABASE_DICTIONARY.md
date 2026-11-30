@@ -1,6 +1,6 @@
 # Từ điển dữ liệu & ERD - LaptopShopDB
 
-> Sinh tự động từ `database/01_schema.sql` (28 bảng). Không sửa tay - sửa comment trong file SQL rồi chạy lại `python tools/gen_dictionary.py`.
+> Sinh tự động từ `database/01_schema.sql` (36 bảng). Không sửa tay - sửa comment trong file SQL rồi chạy lại `python tools/gen_dictionary.py`.
 
 ## 1. Sơ đồ quan hệ (ERD)
 
@@ -15,11 +15,7 @@ erDiagram
     Customers ||--o{ CustomerAddresses : "CustomerId"
     Accounts |o--o{ AuditLogs : "AccountId"
     Accounts ||--o{ PasswordResets : "AccountId"
-    Customers |o--o{ ChatConversations : "CustomerId"
-    Employees |o--o{ ChatConversations : "AssignedEmployeeId"
-    Products |o--o{ ChatConversations : "ProductId"
-    ChatConversations ||--o{ ChatMessages : "ConversationId"
-    Employees |o--o{ ChatMessages : "EmployeeId"
+    Accounts |o--o{ Sessions : "AccountId"
     Categories |o--o{ Categories : "ParentId"
     Categories ||--o{ Products : "CategoryId"
     Brands ||--o{ Products : "BrandId"
@@ -35,12 +31,19 @@ erDiagram
     Products ||--o{ GoodsReceiptDetails : "ProductId"
     Products ||--o{ ProductSerials : "ProductId"
     GoodsReceiptDetails ||--o{ ProductSerials : "ReceiptDetailId"
+    Suppliers |o--o{ GoodsIssues : "SupplierId"
+    Employees ||--o{ GoodsIssues : "EmployeeId"
+    GoodsIssues ||--o{ GoodsIssueDetails : "IssueId"
+    Products ||--o{ GoodsIssueDetails : "ProductId"
+    GoodsIssueDetails ||--o{ GoodsIssueSerials : "IssueDetailId"
+    ProductSerials ||--o{ GoodsIssueSerials : "SerialId"
     Customers ||--o{ Carts : "CustomerId"
     Carts ||--o{ CartItems : "CartId"
     Products ||--o{ CartItems : "ProductId"
     Customers ||--o{ Orders : "CustomerId"
     Employees |o--o{ Orders : "SalesEmployeeId"
     Promotions |o--o{ Orders : "PromotionId"
+    Orders |o--o{ SepayTransactions : "OrderId"
     Orders ||--o{ OrderDetails : "OrderId"
     Products ||--o{ OrderDetails : "ProductId"
     OrderDetails ||--o{ OrderDetailSerials : "OrderDetailId"
@@ -50,6 +53,11 @@ erDiagram
     ProductSerials ||--o{ Warranties : "SerialId"
     OrderDetails ||--o{ Warranties : "OrderDetailId"
     Customers ||--o{ Warranties : "CustomerId"
+    Customers |o--o{ ChatConversations : "CustomerId"
+    Products |o--o{ ChatConversations : "ProductId"
+    Employees |o--o{ ChatConversations : "AssignedEmployeeId"
+    ChatConversations ||--o{ ChatMessages : "ConversationId"
+    Employees |o--o{ ChatMessages : "EmployeeId"
 ```
 
 ## 2. Danh sách bảng
@@ -65,25 +73,33 @@ erDiagram
 | 7 | `Customers` | Khách hàng (có thể có tài khoản online hoặc khách vãng lai) |
 | 8 | `CustomerAddresses` | Sổ địa chỉ giao hàng của khách |
 | 9 | `AuditLogs` | Nhật ký thao tác hệ thống (ai làm gì, lúc nào) |
-| 10 | `Categories` | Danh mục sản phẩm nhiều cấp (Laptop > Gaming, Linh kiện > RAM...) |
-| 11 | `Brands` | Thương hiệu |
-| 12 | `Products` | Sản phẩm (laptop, linh kiện, phụ kiện) |
-| 13 | `ProductImages` | Ảnh sản phẩm |
-| 14 | `Attributes` | Danh mục thuộc tính kỹ thuật (CPU, RAM, chuẩn SSD...) - mô hình EAV |
-| 15 | `ProductAttributeValues` | Giá trị thuộc tính của từng sản phẩm |
-| 16 | `CompatibilityRules` | Luật tương thích (giá trị thuộc tính của linh kiện phải trùng với máy) |
-| 17 | `Suppliers` | Nhà cung cấp / nhà phân phối |
-| 18 | `GoodsReceipts` | Phiếu nhập kho |
-| 19 | `GoodsReceiptDetails` | Chi tiết phiếu nhập |
-| 20 | `ProductSerials` | Từng cá thể sản phẩm có Serial/IMEI (laptop, RAM, SSD...) |
-| 21 | `Carts` | Giỏ hàng (mỗi khách 1 giỏ) |
-| 22 | `CartItems` | Sản phẩm trong giỏ |
-| 23 | `Promotions` | Mã khuyến mãi / voucher |
-| 24 | `Orders` | Đơn hàng |
-| 25 | `OrderDetails` | Chi tiết đơn hàng |
-| 26 | `OrderDetailSerials` | Serial cụ thể đã xuất bán cho từng dòng đơn (gán khi duyệt đơn) |
-| 27 | `Invoices` | Hoá đơn bán hàng (phát hành khi duyệt đơn, lưu trữ, in lại được) |
-| 28 | `Warranties` | Bảo hành điện tử theo từng Serial (tự tạo khi duyệt đơn) |
+| 10 | `PasswordResets` | Mã đặt lại mật khẩu gửi qua email (chỉ lưu bản băm SHA-256, dùng 1 lần, hết hạn nhanh) |
+| 11 | `Sessions` | Phiên đăng nhập / giỏ hàng khách vãng lai (lưu trong SQL để restart server không mất phiên) |
+| 12 | `Categories` | Danh mục sản phẩm nhiều cấp (Laptop > Gaming, Linh kiện > RAM...) |
+| 13 | `Brands` | Thương hiệu |
+| 14 | `Products` | Sản phẩm (laptop, linh kiện, phụ kiện) |
+| 15 | `ProductImages` | Ảnh sản phẩm |
+| 16 | `Attributes` | Danh mục thuộc tính kỹ thuật (CPU, RAM, chuẩn SSD...) - mô hình EAV |
+| 17 | `ProductAttributeValues` | Giá trị thuộc tính của từng sản phẩm |
+| 18 | `CompatibilityRules` | Luật tương thích (giá trị thuộc tính của linh kiện phải trùng với máy) |
+| 19 | `Suppliers` | Nhà cung cấp / nhà phân phối |
+| 20 | `GoodsReceipts` | Phiếu nhập kho |
+| 21 | `GoodsReceiptDetails` | Chi tiết phiếu nhập |
+| 22 | `ProductSerials` | Từng cá thể sản phẩm có Serial/IMEI (laptop, RAM, SSD...) |
+| 23 | `GoodsIssues` | Phiếu xuất kho (xuất không qua bán hàng: hàng hỏng/huỷ hoặc trả lại nhà cung cấp; xuất bán đi theo đơn hàng) |
+| 24 | `GoodsIssueDetails` | Chi tiết phiếu xuất |
+| 25 | `GoodsIssueSerials` | Serial cụ thể được chọn xuất cho từng dòng phiếu (chỉ với sản phẩm quản lý theo Serial) |
+| 26 | `Carts` | Giỏ hàng (mỗi khách 1 giỏ) |
+| 27 | `CartItems` | Sản phẩm trong giỏ |
+| 28 | `Promotions` | Mã khuyến mãi / voucher |
+| 29 | `Orders` | Đơn hàng |
+| 30 | `SepayTransactions` | giao dịch chuyển khoản ngân hàng do SePay báo về qua webhook (đối soát đơn BankTransfer) |
+| 31 | `OrderDetails` | Chi tiết đơn hàng |
+| 32 | `OrderDetailSerials` | Serial cụ thể đã xuất bán cho từng dòng đơn (gán khi duyệt đơn) |
+| 33 | `Invoices` | Hoá đơn bán hàng (phát hành khi duyệt đơn, lưu trữ, in lại được) |
+| 34 | `Warranties` | Bảo hành điện tử theo từng Serial (tự tạo khi duyệt đơn) |
+| 35 | `ChatConversations` | Hội thoại chat (khách đã đăng nhập hoặc khách vãng lai theo phiên) |
+| 36 | `ChatMessages` | Tin nhắn trong hội thoại |
 
 ## 3. Mô tả chi tiết từng bảng
 
@@ -135,7 +151,7 @@ Tài khoản đăng nhập dùng chung (nhân viên, admin, khách hàng)
 | `RoleId` | INT | Không | FK → Roles |  | Vai trò |
 | `IsActive` | BIT | Không |  | 1 | 1 = hoạt động, 0 = khoá |
 | `LastLoginAt` | DATETIME2(0) | Có |  |  | Lần đăng nhập gần nhất |
-| `PasswordChangedAt` | DATETIME2(0) | Có |  |  | Lần đổi mật khẩu gần nhất (đổi mật khẩu thì các phiên đăng nhập cũ bị đăng xuất) |
+| `PasswordChangedAt` | DATETIME2(3) | Có |  |  | Lần đổi mật khẩu gần nhất (đổi mật khẩu thì các phiên đăng nhập cũ bị đăng xuất) |
 | `CreatedAt` | DATETIME2(0) | Không |  | SYSDATETIME() | Ngày tạo |
 
 **Unique:** (Username)
@@ -191,7 +207,6 @@ Khách hàng (có thể có tài khoản online hoặc khách vãng lai)
 | `TaxCode` | VARCHAR(20) | Có |  |  | Mã số thuế |
 | `CreatedAt` | DATETIME2(0) | Không |  | SYSDATETIME() | Ngày tạo |
 
-**Unique:** (Phone) khi khác NULL (chỉ mục lọc `UX_Customers_Phone`)  
 **Check:** `(LoyaltyPoints >= 0)`
 
 ### CustomerAddresses
@@ -233,11 +248,13 @@ Mã đặt lại mật khẩu gửi qua email (chỉ lưu bản băm SHA-256, d�
 |-----|------|------|------|----------|-------|
 | `ResetId` | INT (IDENTITY) | Không | PK |  | Mã yêu cầu |
 | `AccountId` | INT | Không | FK → Accounts |  | Tài khoản cần đặt lại mật khẩu |
-| `TokenHash` | CHAR(64) | Không | UQ |  | SHA-256 (hex) của mã trong link email; không lưu mã gốc |
+| `TokenHash` | CHAR(64) | Không |  |  | SHA-256 (hex) của mã trong link email; không lưu mã gốc |
 | `ExpiresAt` | DATETIME2(0) | Không |  |  | Hết hạn lúc |
 | `UsedAt` | DATETIME2(0) | Có |  |  | Đã dùng / bị thay thế lúc (NULL = còn hiệu lực nếu chưa hết hạn) |
 | `RequestIp` | VARCHAR(45) | Có |  |  | IP gửi yêu cầu (giới hạn tần suất) |
 | `CreatedAt` | DATETIME2(0) | Không |  | SYSDATETIME() | Thời điểm yêu cầu |
+
+**Unique:** (TokenHash)
 
 ### Sessions
 
@@ -246,42 +263,10 @@ Phiên đăng nhập / giỏ hàng khách vãng lai (lưu trong SQL để restar
 | Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
 |-----|------|------|------|----------|-------|
 | `SessionId` | VARCHAR(128) | Không | PK |  | Mã phiên (cookie connect.sid đã ký, bỏ phần chữ ký) |
+| `AccountId` | INT | Có | FK → Accounts |  | Tài khoản đang đăng nhập trong phiên (NULL = khách chưa đăng nhập); xoá tài khoản thì xoá luôn phiên |
 | `Data` | NVARCHAR(MAX) | Không |  |  | Nội dung phiên (JSON) |
 | `ExpiresAt` | DATETIME2(0) | Không |  |  | Hết hạn lúc |
 
-### ChatConversations
-
-Hội thoại chat (khách đã đăng nhập hoặc khách vãng lai theo phiên)
-
-| Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
-|-----|------|------|------|----------|-------|
-| `ConversationId` | INT (IDENTITY) | Không | PK |  | Mã hội thoại |
-| `CustomerId` | INT | Có | FK → Customers |  | Khách hàng (NULL = khách vãng lai) |
-| `GuestName` | NVARCHAR(100) | Có |  |  | Tên khách vãng lai tự nhập |
-| `ProductId` | INT | Có | FK → Products |  | Sản phẩm khách đang hỏi (từ trang chi tiết) |
-| `Status` | VARCHAR(10) | Không |  | 'Open' | Open / Closed |
-| `AssignedEmployeeId` | INT | Có | FK → Employees |  | Nhân viên đã nhận hội thoại |
-| `AiEnabled` | BIT | Không |  | 1 | Cho phép AI tự trả lời khi nhân viên chưa phản hồi |
-| `NeedsHuman` | BIT | Không |  | 0 | Khách bấm "Gặp nhân viên" (AI dừng, nhân viên ưu tiên xử lý) |
-| `AiLockAt` | DATETIME2(3) | Có |  |  | Mốc AI đang soạn câu trả lời (chống trả lời trùng) |
-| `AiReplyCount` | INT | Không |  | 0 | Số lần AI đã trả lời (giới hạn chi phí) |
-| `StaffReadUpTo` | INT | Không |  | 0 | Nhân viên đã đọc đến tin nhắn số |
-| `CustomerReadUpTo` | INT | Không |  | 0 | Khách đã đọc đến tin nhắn số |
-| `CreatedAt` | DATETIME2(0) | Không |  | SYSDATETIME() | Bắt đầu lúc |
-| `LastMessageAt` | DATETIME2(3) | Không |  | SYSDATETIME() | Tin nhắn gần nhất lúc |
-
-### ChatMessages
-
-Tin nhắn trong hội thoại
-
-| Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
-|-----|------|------|------|----------|-------|
-| `MessageId` | INT (IDENTITY) | Không | PK |  | Mã tin nhắn (tăng dần, dùng làm mốc "đã đọc") |
-| `ConversationId` | INT | Không | FK → ChatConversations |  | Hội thoại |
-| `SenderType` | VARCHAR(8) | Không |  |  | Customer (khách) / Staff (nhân viên) / AI (trợ lý tự động) |
-| `EmployeeId` | INT | Có | FK → Employees |  | Nhân viên gửi (khi SenderType = Staff) |
-| `Body` | NVARCHAR(1000) | Không |  |  | Nội dung (văn bản thuần) |
-| `CreatedAt` | DATETIME2(3) | Không |  | SYSDATETIME() | Gửi lúc |
 ### Categories
 
 Danh mục sản phẩm nhiều cấp (Laptop > Gaming, Linh kiện > RAM...)
@@ -460,6 +445,49 @@ Từng cá thể sản phẩm có Serial/IMEI (laptop, RAM, SSD...)
 **Unique:** (SerialNumber)  
 **Check:** `(Status IN ('Pending','InStock','Sold','InWarranty','SentToVendor','Defective'))`
 
+### GoodsIssues
+
+Phiếu xuất kho (xuất không qua bán hàng: hàng hỏng/huỷ hoặc trả lại nhà cung cấp; xuất bán đi theo đơn hàng)
+
+| Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
+|-----|------|------|------|----------|-------|
+| `IssueId` | INT (IDENTITY) | Không | PK |  | Mã phiếu xuất |
+| `IssueNo` | VARCHAR(20) | Không |  |  | Số phiếu (PX2611-00001) |
+| `Reason` | VARCHAR(12) | Không |  |  | Lý do xuất: Damaged (hàng hỏng/huỷ) / ReturnVendor (trả nhà cung cấp) |
+| `SupplierId` | INT | Có | FK → Suppliers |  | Nhà cung cấp nhận hàng trả (bắt buộc khi ReturnVendor) |
+| `EmployeeId` | INT | Không | FK → Employees |  | Nhân viên lập phiếu |
+| `IssueDate` | DATETIME2(0) | Không |  | SYSDATETIME() | Ngày xuất |
+| `Status` | VARCHAR(10) | Không |  | 'Draft' | Draft / Posted / Cancelled |
+| `Note` | NVARCHAR(255) | Có |  |  | Ghi chú |
+
+**Unique:** (IssueNo)  
+**Check:** `(Status IN ('Draft','Posted','Cancelled'))`; `(Reason IN ('Damaged','ReturnVendor'))`; `((Reason = 'ReturnVendor' AND SupplierId IS NOT NULL) OR (Reason = 'Damaged' AND SupplierId IS NULL))`
+
+### GoodsIssueDetails
+
+Chi tiết phiếu xuất
+
+| Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
+|-----|------|------|------|----------|-------|
+| `IssueDetailId` | INT (IDENTITY) | Không | PK |  | Mã dòng chi tiết |
+| `IssueId` | INT | Không | FK → GoodsIssues |  | Phiếu xuất |
+| `ProductId` | INT | Không | FK → Products |  | Sản phẩm |
+| `Quantity` | INT | Không |  |  | Số lượng xuất |
+| `UnitCost` | DECIMAL(18,0) | Không |  | 0 | Giá vốn tại thời điểm lập/chốt phiếu |
+| `LineTotal` | Computed | Không |  |  | Giá trị xuất (cột tính toán) |
+
+**Unique:** (IssueId, ProductId)  
+**Check:** `(Quantity > 0)`; `(UnitCost >= 0)`
+
+### GoodsIssueSerials
+
+Serial cụ thể được chọn xuất cho từng dòng phiếu (chỉ với sản phẩm quản lý theo Serial)
+
+| Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
+|-----|------|------|------|----------|-------|
+| `IssueDetailId` | INT | Không | PK, FK → GoodsIssueDetails |  | Dòng chi tiết phiếu xuất |
+| `SerialId` | BIGINT | Không | PK, FK → ProductSerials |  | Cá thể sản phẩm được xuất |
+
 ### Carts
 
 Giỏ hàng (mỗi khách 1 giỏ)
@@ -519,13 +547,13 @@ Mã khuyến mãi / voucher
 | `SalesEmployeeId` | INT | Có | FK → Employees |  | Nhân viên duyệt/xử lý |
 | `PromotionId` | INT | Có | FK → Promotions |  | Khuyến mãi đã áp dụng |
 | `Status` | VARCHAR(10) | Không |  | 'Pending' | Pending / Approved / Completed / Cancelled |
-| `PaymentMethod` | VARCHAR(15) | Không |  |  | COD / BankTransfer / Card / Installment / Cash |
+| `PaymentMethod` | VARCHAR(15) | Không |  |  | COD / BankTransfer / Card / Installment / Cash / Stripe |
 | `PaymentStatus` | VARCHAR(13) | Không |  | 'Pending' | Pending / Paid / RefundPending / Refunded (gộp từ bảng Payments cũ) |
 | `PaidAt` | DATETIME2(0) | Có |  |  | Thời điểm thanh toán |
 | `ReceiverName` | NVARCHAR(100) | Không |  |  | Người nhận (snapshot) |
 | `ReceiverPhone` | VARCHAR(15) | Không |  |  | SĐT nhận (snapshot) |
-| `ReceiverEmail` | VARCHAR(150) | Có |  |  | Email nhận mã đơn / thông báo (khách vãng lai bắt buộc nhập ở bước chốt đơn) |
-| `ShippingAddress` | NVARCHAR(400) | Không |  |  | Địa chỉ giao (snapshot) |
+| `ReceiverEmail` | VARCHAR(150) | Có |  |  | Email nhận thông báo/mã đơn (khách vãng lai bắt buộc nhập ở bước chốt đơn) |
+| `ShippingAddress` | NVARCHAR(600) | Không |  |  | Địa chỉ giao (snapshot) /// ghép từ AddressLine + Ward + District + Province (tổng 500 ký tự) |
 | `Subtotal` | DECIMAL(18,0) | Không |  |  | Tổng tiền hàng |
 | `DiscountAmount` | DECIMAL(18,0) | Không |  | 0 | Giảm giá |
 | `ShippingFee` | DECIMAL(18,0) | Không |  | 0 | Phí vận chuyển |
@@ -540,7 +568,26 @@ Mã khuyến mãi / voucher
 | `CancelledAt` | DATETIME2(0) | Có |  |  | Ngày huỷ |
 
 **Unique:** (OrderNo)  
-**Check:** `(Status IN ('Pending','Approved','Completed','Cancelled'))`; `(PaymentMethod IN ('COD','BankTransfer','Card','Installment','Cash'))`; `(PaymentStatus IN ('Pending','Paid','RefundPending','Refunded'))`; `(Subtotal >= 0 AND DiscountAmount >= 0 AND DiscountAmount <= Subtotal AND ShippingFee >= 0)`; `(VatRate >= 0 AND VatRate <= 100)`
+**Check:** `(Status IN ('Pending','Approved','Completed','Cancelled'))`; `(PaymentMethod IN ('COD','BankTransfer','Card','Installment','Cash','Stripe'))`; `(PaymentStatus IN ('Pending','Paid','RefundPending','Refunded'))`; `(Subtotal >= 0 AND DiscountAmount >= 0 AND DiscountAmount <= Subtotal AND ShippingFee >= 0)`; `(VatRate >= 0 AND VatRate <= 100)`
+
+### SepayTransactions
+
+giao dịch chuyển khoản ngân hàng do SePay báo về qua webhook (đối soát đơn BankTransfer)
+
+| Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
+|-----|------|------|------|----------|-------|
+| `SepayId` | VARCHAR(64) | Không | PK |  | Mã giao dịch phía SePay (số của webhook, UUID của API v2) - khoá chống xử lý trùng |
+| `OrderId` | INT | Có | FK → Orders |  | Đơn khớp theo nội dung chuyển khoản (NULL = không khớp đơn nào) |
+| `Gateway` | NVARCHAR(50) | Có |  |  | Ngân hàng (Vietcombank, MBBank...) |
+| `AccountNumber` | VARCHAR(30) | Có |  |  | Số tài khoản nhận |
+| `Amount` | DECIMAL(18,0) | Không |  |  | Số tiền vào tài khoản |
+| `Content` | NVARCHAR(500) | Có |  |  | Nội dung chuyển khoản gốc |
+| `ReferenceCode` | VARCHAR(100) | Có |  |  | Mã tham chiếu của ngân hàng |
+| `TransactionDate` | DATETIME2(0) | Có |  |  | Thời điểm giao dịch tại ngân hàng |
+| `MatchStatus` | VARCHAR(13) | Không |  |  | Paid / RefundPending / Underpaid / AlreadyPaid / WrongMethod / NoOrder |
+| `ReceivedAt` | DATETIME2(0) | Không |  | SYSDATETIME() | Lúc hệ thống nhận webhook |
+
+**Check:** `(MatchStatus IN ('Paid','RefundPending','Underpaid','AlreadyPaid','WrongMethod','NoOrder'))`
 
 ### OrderDetails
 
@@ -583,7 +630,7 @@ Hoá đơn bán hàng (phát hành khi duyệt đơn, lưu trữ, in lại đư�
 | `BuyerName` | NVARCHAR(100) | Không |  |  | Tên người mua |
 | `BuyerCompany` | NVARCHAR(200) | Có |  |  | Tên đơn vị (nếu xuất công ty) |
 | `BuyerTaxCode` | VARCHAR(20) | Có |  |  | MST người mua |
-| `BuyerAddress` | NVARCHAR(400) | Không |  |  | Địa chỉ người mua |
+| `BuyerAddress` | NVARCHAR(600) | Không |  |  | Địa chỉ người mua |
 | `SubtotalAmount` | DECIMAL(18,0) | Không |  |  | Tiền hàng |
 | `DiscountAmount` | DECIMAL(18,0) | Không |  |  | Giảm giá |
 | `VatAmount` | DECIMAL(18,0) | Không |  |  | Tiền VAT |
@@ -610,3 +657,41 @@ Bảo hành điện tử theo từng Serial (tự tạo khi duyệt đơn)
 
 **Unique:** (SerialId, OrderDetailId)  
 **Check:** `(EndDate >= StartDate)`; `(Status IN ('Active','Voided'))`
+
+### ChatConversations
+
+Hội thoại chat (khách đã đăng nhập hoặc khách vãng lai theo phiên)
+
+| Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
+|-----|------|------|------|----------|-------|
+| `ConversationId` | INT (IDENTITY) | Không | PK |  | Mã hội thoại |
+| `CustomerId` | INT | Có | FK → Customers |  | Khách hàng (NULL = khách vãng lai) |
+| `GuestName` | NVARCHAR(100) | Có |  |  | Tên khách vãng lai tự nhập |
+| `ProductId` | INT | Có | FK → Products |  | Sản phẩm khách đang hỏi (từ trang chi tiết) |
+| `Status` | VARCHAR(10) | Không |  | 'Open' | Open / Closed |
+| `AssignedEmployeeId` | INT | Có | FK → Employees |  | Nhân viên đã nhận hội thoại |
+| `AiEnabled` | BIT | Không |  | 1 | Cho phép AI tự trả lời khi nhân viên chưa phản hồi |
+| `NeedsHuman` | BIT | Không |  | 0 | Khách bấm "Gặp nhân viên" (AI dừng, nhân viên ưu tiên xử lý) |
+| `AiLockAt` | DATETIME2(3) | Có |  |  | Mốc AI đang soạn câu trả lời (chống trả lời trùng) |
+| `AiReplyCount` | INT | Không |  | 0 | Số lần AI đã trả lời (giới hạn chi phí) |
+| `StaffReadUpTo` | INT | Không |  | 0 | Nhân viên đã đọc đến tin nhắn số |
+| `CustomerReadUpTo` | INT | Không |  | 0 | Khách đã đọc đến tin nhắn số |
+| `CreatedAt` | DATETIME2(0) | Không |  | SYSDATETIME() | Bắt đầu lúc |
+| `LastMessageAt` | DATETIME2(3) | Không |  | SYSDATETIME() | Tin nhắn gần nhất lúc |
+
+**Check:** `(Status IN ('Open','Closed'))`
+
+### ChatMessages
+
+Tin nhắn trong hội thoại
+
+| Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
+|-----|------|------|------|----------|-------|
+| `MessageId` | INT (IDENTITY) | Không | PK |  | Mã tin nhắn (tăng dần, dùng làm mốc "đã đọc") |
+| `ConversationId` | INT | Không | FK → ChatConversations |  | Hội thoại |
+| `SenderType` | VARCHAR(8) | Không |  |  | Customer (khách) / Staff (nhân viên) / AI (trợ lý tự động) |
+| `EmployeeId` | INT | Có | FK → Employees |  | Nhân viên gửi (khi SenderType = Staff) |
+| `Body` | NVARCHAR(1000) | Không |  |  | Nội dung (văn bản thuần) |
+| `CreatedAt` | DATETIME2(3) | Không |  | SYSDATETIME() | Gửi lúc |
+
+**Check:** `(SenderType IN ('Customer','Staff','AI'))`

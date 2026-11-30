@@ -3,16 +3,7 @@
 const Brand = require('../../models/brand.model');
 const audit = require('../../models/audit.model');
 const db = require('../../config/db');
-
-function parseId(value) {
-  const id = Number(value);
-  return /^\d+$/.test(String(value))
-    && Number.isSafeInteger(id)
-    && id > 0
-    && id <= 2147483647
-    ? id
-    : null;
-}
+const { parseId } = require('../../core/helpers');
 
 function parseBrandForm(body) {
   const brandName = typeof body.brandName === 'string' ? body.brandName.trim() : '';
@@ -30,8 +21,10 @@ function parseBrandForm(body) {
 }
 
 exports.index = async (req, res) => {
-  const brands = await Brand.list({ q: req.query.q });
-  res.render('staff/brands/index', { title: 'Thương hiệu', brands, q: req.query.q || '' });
+  // ?q=a&q=b (mảng) hoặc q[x]=1 (object) không được lọt xuống SQL
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+  const brands = await Brand.list({ q });
+  res.render('staff/brands/index', { title: 'Thương hiệu', brands, q });
 };
 
 exports.showCreate = (req, res) => res.render('staff/brands/form', { title: 'Thêm thương hiệu', brand: {}, action: '/staff/brands' });

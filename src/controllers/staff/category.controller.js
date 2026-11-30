@@ -2,7 +2,7 @@
 const Category = require('../../models/category.model');
 const audit = require('../../models/audit.model');
 const db = require('../../config/db');
-const { slugify } = require('../../core/helpers');
+const { slugify, parseId } = require('../../core/helpers');
 
 function flattenTree(categories, excludedIds = new Set()) {
   const childrenByParent = new Map();
@@ -46,11 +46,6 @@ function fitsCategoryDepth(categories, categoryId, parentId) {
   return parentDepth != null
     && subtreeHeight != null
     && parentDepth + subtreeHeight <= Category.MAX_DEPTH;
-}
-
-function parseId(value) {
-  const id = Number(value);
-  return /^\d+$/.test(String(value)) && Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : null;
 }
 
 function parseForm(body) {

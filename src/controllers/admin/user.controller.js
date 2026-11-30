@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const Account = require('../../models/account.model');
 const audit = require('../../models/audit.model');
 const db = require('../../config/db');
-const { parseId } = require('../../core/helpers');
+const { parseId, isEmail, isPhone } = require('../../core/helpers');
 const mailer = require('../../core/mailer');
 const { passwordTemp } =require('../../core/mailTemplates');
 
@@ -56,8 +56,8 @@ function parseUserForm(body, { creating, roles, existing }) {
   }
   d.roleCode = role ? role.RoleCode : (existing ? existing.RoleCode : '');
   if (!d.fullName) errors.push('Họ tên không được để trống.');
-  if (d.email && (d.email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))) errors.push('Email không hợp lệ.');
-  if (d.phone && !/^0\d{9,10}$/.test(d.phone)) errors.push('Số điện thoại không hợp lệ (bắt đầu bằng 0, 10-11 số).');
+  if (d.email && !isEmail(d.email)) errors.push('Email không hợp lệ.');
+  if (d.phone && !isPhone(d.phone)) errors.push('Số điện thoại không hợp lệ (bắt đầu bằng 0, gồm 10 số).');
   return { value: d, errors };
 }
 

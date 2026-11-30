@@ -11,7 +11,7 @@ const mailer = require('../../core/mailer');
 const { orderConfirmation } = require('../../core/mailTemplates');
 const stripeCtrl = require('./stripe.controller');
 const geo = require('../../core/geo');
-const { isBusinessError } = require('../../core/helpers');
+const { isBusinessError, parseId, isEmail, isPhone } = require('../../core/helpers');
 const rateLimit = require('../../core/rateLimit');
 
 const isCustomer = (req) => Boolean(req.session.user && req.session.user.customerId);
@@ -73,7 +73,7 @@ exports.show = async (req, res) => {
 
 // POST /checkout/promo
 exports.checkPromo = async (req, res) => {
-  const promoCode = textField(req.body && req.body.promoCode);
+  const promoCode = textField(req.body && req.body.promoCode).slice(0, 50);
   try {
     // Tự tính subtotal từ giỏ hàng thật, không dùng giá trị client gửi lên
     // (client có thể sửa subtotal để preview sai lệch mức giảm giá/VAT/phí ship).
@@ -94,7 +94,8 @@ exports.checkPromo = async (req, res) => {
 async function readReceiver(req, body) {
   const addressIdRaw = textField(body.addressId);
   if (isCustomer(req) && /^\d+$/.test(addressIdRaw)) {
-    const saved = await Customer.findAddress(req.session.user.customerId, Number(addressIdRaw));
+    const addressId = parseId(addressIdRaw);
+    const saved = addressId ? await Customer.findAddress(req.session.user.customerId, addressId) : null;
     if (!saved) return { errors: ['Địa chỉ giao hàng không hợp lệ.'] };
     return {
       errors: [],
@@ -116,7 +117,7 @@ async function readReceiver(req, body) {
   const errors = [];
   if (!v.receiverName) errors.push('Vui lòng nhập họ tên người nhận.');
   else if (v.receiverName.length > 100) errors.push('Họ tên không được vượt quá 100 ký tự.');
-  if (!/^0\d{9,10}$/.test(v.receiverPhone)) errors.push('Số điện thoại không hợp lệ (bắt đầu bằng 0, 10-11 số).');
+  if (!isPhone(v.receiverPhone)) errors.push('Số điện thoại không hợp lệ (bắt đầu bằng 0, gồm 10 số).');
   if (!v.addressLine) errors.push('Vui lòng nhập số nhà, tên đường.');
   else if (v.addressLine.length > 200) errors.push('Địa chỉ không được vượt quá 200 ký tự.');
   if (!v.province) errors.push('Vui lòng chọn tỉnh/thành phố.');
@@ -152,7 +153,7 @@ exports.place = async (req, res) => {
   }
   if (!receiverEmail && !isCustomer(req)) errors.push('Vui lòng nhập email để nhận mã đơn hàng.');
   // Cột Orders.ReceiverEmail là VARCHAR nên chỉ nhận email ký tự ASCII (tránh lưu sai rồi không tra lại được)
-  else if (receiverEmail && (receiverEmail.length > 150 || !/^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(receiverEmail))) errors.push('Email không hợp lệ (chỉ dùng chữ không dấu, số và ký tự . _ - +).');
+  else if (receiverEmail && !isEmail(receiverEmail)) errors.push('Email không hợp lệ (chỉ dùng chữ không dấu, số và ký tự . _ - +).');
   if (!Checkout.availablePaymentMethods().some((m) => m.code === paymentMethod)) errors.push('Vui lòng chọn phương thức thanh toán.');
 
   let noteText = textField(body.note);
@@ -209,7 +210,7 @@ exports.place = async (req, res) => {
       receiverEmail: receiverEmail || null,
       shippingAddress: receiver.shippingAddress,
       paymentMethod,
-      promoCode: textField(body.promoCode) || null,
+      promoCode: textField(body.promoCode).slice(0, 50) || null,
       note: noteText || null,
     });
   } catch (e) {

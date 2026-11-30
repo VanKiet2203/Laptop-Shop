@@ -28,11 +28,15 @@ class SqlSessionStore extends session.Store {
   }
 
   set(sid, sess, cb) {
+    // Cột AccountId = tài khoản đang đăng nhập (khoá ngoại tới Accounts). Tra lại trong bảng Accounts để tài khoản vừa bị xoá
+    // không làm ghi phiên lỗi khoá ngoại (khi đó AccountId = NULL).
+    const accountId = sess && sess.user && Number.isSafeInteger(sess.user.accountId) ? sess.user.accountId : null;
     db.query(
-      `MERGE dbo.Sessions AS t USING (SELECT @sid AS SessionId) AS s ON t.SessionId = s.SessionId
-       WHEN MATCHED THEN UPDATE SET Data = @data, ExpiresAt = @expires
-       WHEN NOT MATCHED THEN INSERT (SessionId, Data, ExpiresAt) VALUES (@sid, @data, @expires);`,
-      { sid, data: JSON.stringify(sess), expires: this.expiresAt(sess) })
+      `DECLARE @acc INT = (SELECT AccountId FROM dbo.Accounts WHERE AccountId = @accountId);
+       MERGE dbo.Sessions AS t USING (SELECT @sid AS SessionId) AS s ON t.SessionId = s.SessionId
+       WHEN MATCHED THEN UPDATE SET Data = @data, ExpiresAt = @expires, AccountId = @acc
+       WHEN NOT MATCHED THEN INSERT (SessionId, AccountId, Data, ExpiresAt) VALUES (@sid, @acc, @data, @expires);`,
+      { sid, accountId, data: JSON.stringify(sess), expires: this.expiresAt(sess) })
       .then(() => cb && cb(null)).catch((e) => cb && cb(e));
   }
 

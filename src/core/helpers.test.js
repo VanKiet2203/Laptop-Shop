@@ -77,3 +77,23 @@ test('orderBadge merges processing and payment state into one label', () => {
   assert.equal(o('Stripe', 'Cancelled', 'RefundPending'), 'Đã huỷ · chờ hoàn tiền');
   assert.equal(o('COD', 'Completed', 'Paid'), 'Đã giao');
 });
+
+test('isPhone accepts 0 + 9 digits only (10 digits total)', () => {
+  for (const ok of ['0912345678', '0123456789']) assert.equal(h.isPhone(ok), true, ok);
+  for (const bad of ['', '12345678', '091234567', '09123456789', '+84912345678', '09123 45678', '0912345678a', null, undefined, 912345678, ['0912345678']]) {
+    assert.equal(h.isPhone(bad), false, String(bad));
+  }
+});
+
+test('isContactPhone also accepts international +84 style supplier numbers', () => {
+  for (const ok of ['0912345678', '+84912345678', '84912345678', '02838123456']) assert.equal(h.isContactPhone(ok), true, ok);
+  for (const bad of ['', '+', '1234567', '+849123456789012', '09123 45678', '+84-912', null, ['0912345678']]) assert.equal(h.isContactPhone(bad), false, String(bad));
+});
+
+test('isEmail requires ASCII local part, a domain with TLD and at most 150 chars', () => {
+  for (const ok of ['a@b.com', "o'neil+tag@mail.example.co.uk"]) assert.equal(h.isEmail(ok), true, ok);
+  const long = `${'a'.repeat(145)}@b.com`;
+  for (const bad of ['', 'a@b', 'a@b.c', '@b.com', 'a b@c.com', 'nguyễn@b.com', 'a@@b.com', long, null, ['a@b.com']]) {
+    assert.equal(h.isEmail(bad), false, String(bad));
+  }
+});

@@ -30,6 +30,17 @@ router.post('/receipts/:id/post', requirePermission('receipt.post'), wrap(wareho
 router.post('/receipts/:id/cancel', requirePermission('receipt.create'), wrap(warehouse_receipt.cancel));
 router.get('/receipts/:id/print', requirePermission('stock.view'), wrap(warehouse_receipt.print));
 
+const warehouse_issue = require('../controllers/warehouse/issue.controller');
+
+router.get('/issues', requirePermission('stock.view'), wrap(warehouse_issue.index));
+router.get('/issues/new', requirePermission('issue.create'), wrap(warehouse_issue.showCreate));
+router.get('/issues/serials', requirePermission('issue.create'), wrap(warehouse_issue.serialOptions));
+router.post('/issues', requirePermission('issue.create'), wrap(warehouse_issue.create));
+router.get('/issues/:id', requirePermission('stock.view'), wrap(warehouse_issue.show));
+router.post('/issues/:id/post', requirePermission('issue.post'), wrap(warehouse_issue.post));
+router.post('/issues/:id/cancel', requirePermission('issue.create'), wrap(warehouse_issue.cancel));
+router.get('/issues/:id/print', requirePermission('stock.view'), wrap(warehouse_issue.print));
+
 const warehouse_stock = require('../controllers/warehouse/stock.controller');
 
 router.get('/stock', requirePermission('stock.view'), wrap(warehouse_stock.index));

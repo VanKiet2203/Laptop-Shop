@@ -4,7 +4,7 @@
 // để trang không phải tải lại; không có JS thì vẫn hoạt động bằng form + redirect.
 const Cart = require('../../models/cart.model');
 const guestCart = require('../../core/guestCart');
-const { isBusinessError } = require('../../core/helpers');
+const { isBusinessError, parseId } = require('../../core/helpers');
 
 const isCustomer = (req) => Boolean(req.session.user && req.session.user.customerId);
 const wantsJson = (req) => req.get('X-Requested-With') === 'fetch';
@@ -22,12 +22,6 @@ async function syncCartCount(req) {
 
 const subtotalOf = (items) => items.reduce((sum, i) => sum + i.Quantity * i.SalePrice, 0);
 const purchasable = (i) => Boolean(i.IsActive) && i.QtyAvailable > 0;
-
-function parseId(value) {
-  if (!/^\d{1,10}$/.test(String(value == null ? '' : value).trim())) return null; // "1e3", "12abc", "-5" không hợp lệ
-  const id = Number.parseInt(value, 10);
-  return Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : null;
-}
 
 // GET /cart
 exports.show = async (req, res) => {
@@ -81,7 +75,7 @@ exports.add = async (req, res) => {
 // POST /cart/update
 exports.update = async (req, res) => {
   const productId = parseId(req.body.productId);
-  const requested = Number.parseInt(req.body.qty, 10) || 0;
+  const requested = Math.min(99, Math.max(0, Number.parseInt(req.body.qty, 10) || 0));
   if (!productId) {
     if (wantsJson(req)) return res.status(400).json({ ok: false, message: 'Sản phẩm không hợp lệ.' });
     return res.redirect('/cart');

@@ -2,18 +2,11 @@
 const Product = require('../../models/product.model');
 const audit = require('../../models/audit.model');
 const db = require('../../config/db');
-const { paginate, slugify } = require('../../core/helpers');
+const { paginate, slugify, parseId } = require('../../core/helpers');
 
 const PAGE_SIZE = 20;
-const MAX_PRICE = Number.MAX_SAFE_INTEGER;
+const MAX_PRICE = 100000000000; // 100 tỷ VND
 const MAX_IMAGE_COUNT = 8;
-
-function parseId(value) {
-  const id = Number(value);
-  return /^\d+$/.test(String(value)) && Number.isSafeInteger(id) && id > 0 && id <= 2147483647
-    ? id
-    : null;
-}
 
 function safeQueryId(value) {
   if (value == null || value === '') return null;
