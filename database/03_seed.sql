@@ -1107,6 +1107,7 @@ BEGIN
             EXEC dbo.sp_ApproveOrder @OrderId = @OrderId, @AccountId = @Acc;
         -- Dùng sp_CompleteOrder (không UPDATE Status trực tiếp) để đơn mẫu cũng đi qua đúng
         -- nghiệp vụ: cộng điểm thành viên, nâng hạng, và chỉ cho hoàn tất khi đã thanh toán (hoặc COD).
+        IF @Method = 'COD' AND @Action = 'Completed' EXEC dbo.sp_ConfirmPayment @OrderId = @OrderId, @AccountId = @Acc;   -- COD: thu tiền rồi mới báo giao thành công
         IF @Action = 'Completed' EXEC dbo.sp_CompleteOrder @OrderId = @OrderId, @AccountId = @Acc;
         IF @Action IN ('Cancelled', 'ApprovedCancelled', 'Refunding', 'Refunded')
             EXEC dbo.sp_CancelOrder @OrderId = @OrderId, @Reason = N'Khách đổi ý (dữ liệu mẫu)', @AccountId = @Acc;

@@ -4,6 +4,7 @@
 const Checkout = require('../../models/checkout.model');
 const Customer = require('../../models/customer.model');
 const CustomerOrder = require('../../models/customerOrder.model');
+const deliveryEstimate = require('../../core/deliveryEstimate');
 const Promotion = require('../../models/promotion.model');
 const Cart = require('../../models/cart.model');
 const guestCart = require('../../core/guestCart');
@@ -285,7 +286,9 @@ exports.success = async (req, res) => {
   const allowed = order && (
     !isCustomer(req) ? true : order.CustomerId === req.session.user.customerId);
   if (!allowed) return res.redirect(isCustomer(req) ? '/orders' : '/');
+  // Khách đã đăng nhập: dùng CHUNG một trang với chi tiết đơn (/orders/:id) để sau này mở lại vẫn thấy đúng trang này
+  if (isCustomer(req)) return res.redirect(`/orders/${order.OrderId}?placed=1`);
   return res.render('customer/order-success', {
-    title: 'Đặt hàng thành công', order, isGuest: !isCustomer(req), mail: last.mail || null,
+    title: 'Đặt hàng thành công', order, isGuest: !isCustomer(req), mail: last.mail || null, delivery: await deliveryEstimate.forOrder(order),
   });
 };

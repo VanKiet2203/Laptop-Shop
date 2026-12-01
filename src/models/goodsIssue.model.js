@@ -1,19 +1,21 @@
 // Kho: phiếu xuất kho (xuất không qua bán hàng: hàng hỏng/huỷ hoặc trả lại nhà cung cấp). Model = nơi DUY NHẤT chứa SQL của nhóm này.
 // Bảng / thủ tục liên quan: GoodsIssues, GoodsIssueDetails, GoodsIssueSerials, ProductSerials, sp_PostGoodsIssue, sq_IssueNo
+// Phiếu xuất BÁN HÀNG (Reason = Sale) do sp_ApproveOrder tự tạo khi duyệt đơn; model này chỉ đọc chúng (list/xem/in).
 // Luồng: create() lưu phiếu Nháp (+ Serial đã chọn) trong 1 transaction -> post() gọi sp_PostGoodsIssue (trừ tồn, chuyển Serial
-// khỏi kho) | cancelDraft() chỉ cho phiếu Nháp. Xuất bán theo đơn hàng KHÔNG đi qua đây (sp_ApproveOrder lo).
+// khỏi kho) | cancelDraft() chỉ cho phiếu Nháp. Phiếu Sale không lập tay: không đi qua create/post.
 const db = require('../config/db');
 const { paginate } = require('../core/helpers');
 
 const PAGE_SIZE = 15;
-const REASONS = ['Damaged', 'ReturnVendor'];
+const REASONS = ['Damaged', 'ReturnVendor'];            // lý do lập tay (Sale do sp_ApproveOrder tự tạo)
+const FILTER_REASONS = ['Sale', ...REASONS];
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 exports.normalizeFilters = (q = {}) => ({
   q: str(q.q, 30),
   month: /^\d{4}-(0[1-9]|1[0-2])$/.test(q.month || '') ? q.month : '',
-  reason: REASONS.includes(q.reason) ? q.reason : '',
+  reason: FILTER_REASONS.includes(q.reason) ? q.reason : '',
   status: ['Draft', 'Posted', 'Cancelled'].includes(q.status) ? q.status : '',
 });
 
@@ -22,15 +24,16 @@ exports.search = async (filters, page) => {
   const params = { ...f, monthStart: f.month ? `${f.month}-01` : '' };
   const join = `FROM dbo.GoodsIssues g
     JOIN dbo.Employees e ON e.EmployeeId = g.EmployeeId
-    LEFT JOIN dbo.Suppliers s ON s.SupplierId = g.SupplierId`;
-  const where = `WHERE (@q = '' OR g.IssueNo LIKE '%' + @q + '%' OR s.SupplierName LIKE '%' + @q + '%')
+    LEFT JOIN dbo.Suppliers s ON s.SupplierId = g.SupplierId
+    LEFT JOIN dbo.Orders o ON o.OrderId = g.OrderId`;
+  const where = `WHERE (@q = '' OR g.IssueNo LIKE '%' + @q + '%' OR s.SupplierName LIKE '%' + @q + '%' OR o.OrderNo LIKE '%' + @q + '%')
       AND (@monthStart = '' OR (g.IssueDate >= @monthStart AND g.IssueDate < DATEADD(MONTH, 1, CAST(@monthStart AS DATE))))
       AND (@reason = '' OR g.Reason = @reason)
       AND (@status = '' OR g.Status = @status)`;
   const agg = await db.queryOne(`SELECT COUNT(*) AS n ${join} ${where}`, params);
   const pg = paginate(page, PAGE_SIZE, agg.n);
   const rows = await db.query(
-    `SELECT g.IssueId, g.IssueNo, g.IssueDate, g.Status, g.Reason, s.SupplierName, e.FullName AS EmployeeName,
+    `SELECT g.IssueId, g.IssueNo, g.IssueDate, g.Status, g.Reason, g.OrderId, o.OrderNo, s.SupplierName, e.FullName AS EmployeeName,
             (SELECT COUNT(*) FROM dbo.GoodsIssueDetails d WHERE d.IssueId = g.IssueId) AS LineCount,
             (SELECT ISNULL(SUM(d.Quantity), 0) FROM dbo.GoodsIssueDetails d WHERE d.IssueId = g.IssueId) AS TotalQty,
             (SELECT ISNULL(SUM(d.LineTotal), 0) FROM dbo.GoodsIssueDetails d WHERE d.IssueId = g.IssueId) AS TotalValue
@@ -81,12 +84,14 @@ exports.findSerials = (serials) => (serials.length
 
 exports.findById = async (issueId) => {
   const issue = await db.queryOne(
-    `SELECT g.IssueId, g.IssueNo, g.Reason, g.SupplierId, g.IssueDate, g.Status, g.Note,
+    `SELECT g.IssueId, g.IssueNo, g.Reason, g.SupplierId, g.OrderId, g.IssueDate, g.Status, g.Note,
+            o.OrderNo, o.ReceiverName, o.ReceiverPhone, o.ShippingAddress,
             s.SupplierName, s.TaxCode, s.Phone AS SupplierPhone, s.Address AS SupplierAddress,
             e.FullName AS EmployeeName, e.EmployeeCode
      FROM dbo.GoodsIssues g
      JOIN dbo.Employees e ON e.EmployeeId = g.EmployeeId
      LEFT JOIN dbo.Suppliers s ON s.SupplierId = g.SupplierId
+     LEFT JOIN dbo.Orders o ON o.OrderId = g.OrderId
      WHERE g.IssueId = @issueId`, { issueId });
   if (!issue) return null;
   issue.lines = await db.query(

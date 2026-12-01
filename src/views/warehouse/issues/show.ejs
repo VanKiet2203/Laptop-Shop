@@ -85,6 +85,13 @@
           <% if (issue.SupplierPhone) { %><div><%- ico('phone', 'ico-sm') %> <%= issue.SupplierPhone %></div><% } %>
           <% if (issue.SupplierAddress) { %><div><%- ico('pin', 'ico-sm') %> <%= issue.SupplierAddress %></div><% } %>
         <% } %>
+        <% if (issue.OrderNo) { %>
+          <hr class="my-2">
+          <div class="fw-semibold">Đơn hàng <span class="part-no"><%= issue.OrderNo %></span></div>
+          <div><%= issue.ReceiverName %> · <%= issue.ReceiverPhone %></div>
+          <div class="text-muted"><%- ico('pin', 'ico-sm') %> <%= issue.ShippingAddress %></div>
+          <div class="mt-1"><% if (can('order.view')) { %><a href="/staff/orders/<%= issue.OrderId %>">Xem đơn hàng</a> · <% } %>phiếu tự lập khi đơn được duyệt.</div>
+        <% } %>
         <% if (issue.Note) { %><div class="mt-2 p-2 bg-light rounded">Ghi chú: <%= issue.Note %></div><% } %>
       </div>
     </div>

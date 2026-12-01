@@ -1,5 +1,5 @@
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
-  <p class="text-muted mb-0">Dùng để xuất kho <strong>hàng hỏng/huỷ</strong> hoặc <strong>trả lại nhà cung cấp</strong>. Phiếu lưu ở trạng thái <strong>Nháp</strong>; chỉ khi bấm "Chốt phiếu" thì tồn kho giảm và Serial được chuyển khỏi kho. Xuất bán cho khách do nhân viên bán hàng duyệt đơn.</p>
+  <p class="text-muted mb-0">Dùng để xuất kho <strong>hàng hỏng/huỷ</strong> hoặc <strong>trả lại nhà cung cấp</strong>. Hàng <strong>bán theo đơn</strong> có phiếu xuất tự động khi đơn được duyệt (xem ở danh sách phiếu xuất). Phiếu lưu ở trạng thái <strong>Nháp</strong>; chỉ khi bấm "Chốt phiếu" thì tồn kho giảm và Serial được chuyển khỏi kho. Xuất bán cho khách do nhân viên bán hàng duyệt đơn.</p>
   <a href="/warehouse/issues" class="btn btn-outline-secondary">Quay lại danh sách</a>
 </div>
 <% if (errors.length) { %>
@@ -14,7 +14,7 @@
       <div class="col-12 col-md-4">
         <label class="form-label" for="is-reason">Lý do xuất kho <span class="text-danger">*</span></label>
         <select id="is-reason" name="reason" class="form-select" required>
-          <% Object.keys(ISSUE_REASON).forEach(function (k) { %><option value="<%= k %>" <%= draft.reason === k ? 'selected' : '' %>><%= ISSUE_REASON[k].label %></option><% }) %>
+          <% Object.keys(MANUAL_ISSUE_REASON).forEach(function (k) { %><option value="<%= k %>" <%= draft.reason === k ? 'selected' : '' %>><%= MANUAL_ISSUE_REASON[k].label %></option><% }) %>
         </select>
         <div class="form-text" id="reason-hint"></div>
       </div>

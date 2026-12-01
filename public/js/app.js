@@ -73,6 +73,97 @@
     }, 4000);
   }
 
+  /* ---------- Đếm ngược thời gian giữ đơn chưa thanh toán; hết giờ thì tải lại để thấy đơn đã huỷ ---------- */
+  var cd = document.querySelector('[data-countdown]');
+  if (cd) {
+    var cdTime = cd.querySelector('[data-countdown-time]');
+    var left = Number(cd.getAttribute('data-countdown')) || 0;
+    var cdEnd = Date.now() + left * 1000;
+    var cdTick = function () {
+      var s = Math.max(0, Math.round((cdEnd - Date.now()) / 1000));
+      cdTime.textContent = ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2);
+      cd.classList.toggle('is-low', s <= 120);
+      if (s === 0) {
+        cdTime.textContent = '00:00';
+        cd.classList.add('is-expired');
+        clearInterval(cdTimer);
+        setTimeout(function () { location.reload(); }, 8000); // chờ hệ thống huỷ đơn (quét mỗi phút) rồi tải lại
+      }
+    };
+    var cdTimer = setInterval(cdTick, 1000);
+    cdTick();
+  }
+
+  /* ---------- Nút mắt hiện/ẩn mật khẩu cho mọi ô mật khẩu trong .field-icon (luôn hiện, không phụ thuộc trình duyệt) ---------- */
+  $$('.field-icon input[type="password"]').forEach(function (input) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pw-toggle';
+    btn.setAttribute('aria-label', 'Hiện mật khẩu');
+    btn.innerHTML = icon('eye');
+    btn.addEventListener('click', function () {
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.innerHTML = icon(show ? 'eye-off' : 'eye');
+      btn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+      input.focus();
+    });
+    input.parentNode.appendChild(btn);
+  });
+
+  /* ---------- Bộ lọc tự áp dụng (form[data-auto-filter]): chọn ô lọc/ngày/tháng là lọc ngay; ô chữ thì bấm nút tìm hoặc Enter ---------- */
+  $$('form[data-auto-filter]').forEach(function (f) {
+    f.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || !t.name || t.type === 'text' || t.type === 'search') return;
+      if (f.requestSubmit) f.requestSubmit(); else f.submit();
+    });
+  });
+
+  /* ---------- Nhật ký hoạt động: chọn là lọc ngay; Hành động <-> Đối tượng chỉ chọn được tổ hợp có thật ---------- */
+  var auditForm = document.querySelector('[data-audit-filter]');
+  if (auditForm) {
+    var pairs = [];
+    try { pairs = JSON.parse(auditForm.getAttribute('data-pairs') || '[]'); } catch (err) { pairs = []; }
+    var selAction = auditForm.elements.action;
+    var selEntity = auditForm.elements.entity;
+    var go = function () { if (auditForm.requestSubmit) auditForm.requestSubmit(); else auditForm.submit(); };
+    var exists = function (a, e) { return pairs.some(function (p) { return p[0] === a && p[1] === e; }); };
+    // Chọn một ô thì ô còn lại bị bỏ chọn nếu tổ hợp đó chưa từng xảy ra (trả về "Tất cả")
+    selAction.addEventListener('change', function () { if (selAction.value && selEntity.value && !exists(selAction.value, selEntity.value)) selEntity.value = ''; go(); });
+    selEntity.addEventListener('change', function () { if (selAction.value && selEntity.value && !exists(selAction.value, selEntity.value)) selAction.value = ''; go(); });
+    ['from', 'to'].forEach(function (n) { auditForm.elements[n].addEventListener('change', go); });
+  }
+
+  /* ---------- Đăng nhập: gửi bằng fetch, sai thì báo lỗi tại chỗ và GIỮ nguyên tên + mật khẩu đã gõ ---------- */
+  var loginForm = document.querySelector('[data-login-form]');
+  if (loginForm && window.fetch) {
+    loginForm.addEventListener('submit', function (e) {
+      if (!loginForm.checkValidity()) return;
+      e.preventDefault();
+      var btn = loginForm.querySelector('button');
+      var box = loginForm.querySelector('[data-login-error]');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'alert alert-danger py-2 small';
+        box.setAttribute('role', 'alert');
+        box.setAttribute('data-login-error', '');
+        loginForm.insertBefore(box, loginForm.firstChild);
+      }
+      box.hidden = true;
+      if (btn) btn.disabled = true;
+      post(loginForm.getAttribute('action'), { username: loginForm.username.value, password: loginForm.password.value })
+        .then(function (res) {
+          if (res.ok && res.data.ok) { location.href = res.data.redirect || '/'; return; }
+          box.textContent = (res.data && res.data.message) || 'Đăng nhập không thành công.';
+          box.hidden = false;
+          loginForm.password.focus(); loginForm.password.select();
+          if (btn) btn.disabled = false;
+        })
+        .catch(function () { loginForm.submit(); }); // lỗi mạng/phản hồi lạ: quay về cách gửi form thông thường
+    });
+  }
+
   /* ---------- Xác nhận trước khi gửi form (data-confirm) ---------- */
   document.addEventListener('submit', function (e) {
     var form = e.target;

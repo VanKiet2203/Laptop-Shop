@@ -9,8 +9,8 @@
 
 <div class="card mb-4">
   <div class="card-body">
-    <form method="get" class="row g-3 align-items-end">
-      <div class="col-12 col-lg-3"><label class="form-label" for="is-q">Số phiếu hoặc NCC</label><input id="is-q" name="q" class="form-control" maxlength="30" value="<%= filters.q %>"></div>
+    <form method="get" class="row g-3 align-items-end" data-auto-filter>
+      <div class="col-12 col-lg-3"><label class="form-label" for="is-q">Số phiếu, mã đơn hoặc NCC</label><div class="input-group"><input id="is-q" name="q" class="form-control" maxlength="30" value="<%= filters.q %>"><button class="btn btn-primary" type="submit" aria-label="Tìm kiếm"><%- ico('search') %></button></div></div>
       <div class="col-6 col-lg-2"><label class="form-label" for="is-month">Tháng</label><input id="is-month" type="month" name="month" class="form-control" value="<%= filters.month %>"></div>
       <div class="col-6 col-lg-3">
         <label class="form-label" for="is-reason">Lý do</label>
@@ -25,7 +25,6 @@
         </select>
       </div>
       <div class="col-12 col-lg-2 d-flex gap-2">
-        <button class="btn btn-primary" type="submit"><%- ico('search') %> Lọc</button>
         <a class="btn btn-outline-secondary" href="/warehouse/issues">Xoá</a>
       </div>
       <div class="col-12 d-flex justify-content-between align-items-center">
@@ -43,7 +42,7 @@
       <% issues.forEach(function (r) { var st = ISSUE_STATUS[r.Status]; %>
         <tr>
           <td><span class="part-no"><%= r.IssueNo %></span><div class="small text-muted">Lập bởi <%= r.EmployeeName %></div></td>
-          <td><div class="fw-semibold"><%= ISSUE_REASON[r.Reason].label %></div><% if (r.SupplierName) { %><div class="small text-muted"><%= r.SupplierName %></div><% } %></td>
+          <td><div class="fw-semibold"><%= ISSUE_REASON[r.Reason].label %></div><% if (r.SupplierName) { %><div class="small text-muted"><%= r.SupplierName %></div><% } %><% if (r.OrderNo) { %><div class="small text-muted">Đơn <span class="part-no"><%= r.OrderNo %></span></div><% } %></td>
           <td class="small tabular-nums"><%= fmtDateTime(r.IssueDate) %></td>
           <td class="text-end tabular-nums"><%= r.LineCount %> / <%= r.TotalQty %></td>
           <td class="text-end tabular-nums"><%= fmtMoney(r.TotalValue) %></td>

@@ -31,6 +31,7 @@
       <p class="mb-1">Nhà cung cấp nhận hàng: <strong><%= issue.SupplierName %></strong><% if (issue.TaxCode) { %> — MST <%= issue.TaxCode %><% } %></p>
       <% if (issue.SupplierAddress) { %><p class="mb-1">Địa chỉ: <%= issue.SupplierAddress %></p><% } %>
     <% } %>
+    <% if (issue.OrderNo) { %><p class="mb-1">Đơn hàng: <strong><%= issue.OrderNo %></strong> — người nhận <%= issue.ReceiverName %>, <%= issue.ReceiverPhone %><br>Địa chỉ giao: <%= issue.ShippingAddress %></p><% } %>
     <p class="mb-1">Người lập phiếu: <%= issue.EmployeeName %> (<%= issue.EmployeeCode %>)</p>
     <table>
       <thead><tr><th style="width:2.5rem">STT</th><th>Tên hàng / Serial</th><th class="num">SL</th><th class="num">Giá vốn</th><th class="num">Giá trị</th></tr></thead>

@@ -16,6 +16,11 @@
   var planMonths = plan ? Number(plan[1]) : 12;
   var planPrepay = plan ? Number(plan[2]) : 30;
 %>
+<% if (!isCancelled && !isPaid && ord.HoldSecondsLeft != null) { %>
+  <div class="pay-countdown" data-countdown="<%= Math.max(0, ord.HoldSecondsLeft) %>">
+    <%- ico('clock') %><div>Vui lòng thanh toán trong <strong class="tabular-nums" data-countdown-time>--:--</strong>. Quá thời gian này đơn sẽ tự huỷ và hàng được nhả lại.</div>
+  </div>
+<% } %>
 <% if (!isCancelled && isPaid) { %>
   <div class="pay-note is-ok"><%- ico('checkcircle') %><div><strong>Đã nhận thanh toán.</strong> Cảm ơn bạn!</div></div>
 <% } else if (!isCancelled && ord.PaymentMethod === 'COD') { %>

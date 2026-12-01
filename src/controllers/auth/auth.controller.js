@@ -31,7 +31,10 @@ exports.passwordError = passwordError;
 
 exports.showLogin = (req, res) => {
   if (req.session.user) return res.redirect(homeFor(req.session.user.role));
-  res.render('auth/login', { title: 'Đăng nhập', googleEnabled: googleConfigured() });
+  // Giữ lại tên đăng nhập vừa nhập sai để khách chỉ cần sửa lại (mật khẩu thì không bao giờ gửi ngược về trang)
+  const prefill = req.session.loginName || '';
+  if (prefill) delete req.session.loginName;
+  res.render('auth/login', { title: 'Đăng nhập', googleEnabled: googleConfigured(), prefill });
 };
 
 // Chống dò mật khẩu: sai 5 lần liên tiếp từ MỘT IP với cùng tài khoản thì khoá thử 15 phút; một tài khoản bị sai 20 lần
@@ -40,28 +43,36 @@ const LOGIN_WINDOW = 15 * 60 * 1000;
 exports.login = async (req, res) => {
   const { username = '', password = '' } = req.body;
   const name = String(username).trim().slice(0, 100);
+  // Trang đăng nhập gửi bằng fetch: lỗi trả JSON để trang KHÔNG tải lại (giữ nguyên tên + mật khẩu khách đã gõ)
+  const viaFetch = req.get('X-Requested-With') === 'fetch';
+  const reject = (message, status) => {
+    if (viaFetch) return res.status(status).json({ ok: false, message });
+    req.flash('danger', message);
+    req.session.loginName = name;
+    return res.redirect('/auth/login');
+  };
   const pairKey = `login-fail:${req.ip}:${name.toLowerCase()}`;
   const userKey = `login-fail:${name.toLowerCase()}`;
   const ipHit = rateLimit.hit(`login:ip:${req.ip}`, 100, LOGIN_WINDOW);
   if (!ipHit.allowed || rateLimit.count(pairKey, LOGIN_WINDOW) >= 5 || rateLimit.count(userKey, LOGIN_WINDOW) >= 20) {
-    req.flash('danger', 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi khoảng 15 phút rồi thử lại, hoặc dùng "Quên mật khẩu".');
     res.set('Retry-After', String(ipHit.retryAfterSec || 900));
-    return res.redirect('/auth/login');
+    return reject('Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi khoảng 15 phút rồi thử lại, hoặc dùng "Quên mật khẩu".', 429);
   }
   const acc = await Account.findForLogin(name);
   const ok = acc && acc.IsActive && typeof password === 'string' && password.length <= 200 && (await bcrypt.compare(password, acc.PasswordHash));
   if (!ok) {
     rateLimit.hit(pairKey, Infinity, LOGIN_WINDOW);
     rateLimit.hit(userKey, Infinity, LOGIN_WINDOW);
-    req.flash('danger', acc && !acc.IsActive ? 'Tài khoản đã bị khoá.' : 'Sai tên đăng nhập hoặc mật khẩu.');
-    return res.redirect('/auth/login');
+    return reject(acc && !acc.IsActive ? 'Tài khoản đã bị khoá.' : 'Sai tên đăng nhập hoặc mật khẩu.', 401);
   }
   rateLimit.reset(pairKey);
   await startSession(req, acc);
   await audit.log(req, 'LOGIN', 'Account', acc.AccountId, `Đăng nhập (${acc.RoleCode})`);
   const back = req.session.returnTo;
   delete req.session.returnTo;
-  res.redirect(back || homeFor(acc.RoleCode));
+  const target = back || homeFor(acc.RoleCode);
+  if (viaFetch) return res.json({ ok: true, redirect: target });
+  res.redirect(target);
 };
 
 exports.logout = (req, res) => {

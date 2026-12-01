@@ -115,7 +115,7 @@ All settings are environment variables, documented inline in [`.env.example`](.e
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | "Sign in with Google" (optional) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Order confirmation, password reset and order-code emails. Without `SMTP_HOST`, emails are written to `outbox/` as HTML files |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `CHAT_AI_*` | AI chat assistant (a free Gemini key is enough) |
-| `NODE_ENV`, `TRUST_PROXY`, `SESSION_STORE`, `PENDING_HOLD_HOURS` | Operations and hardening, see [Security](#security) |
+| `NODE_ENV`, `TRUST_PROXY`, `SESSION_STORE`, `UNPAID_HOLD_MINUTES` | Operations and hardening, see [Security](#security) |
 
 ## Sample data
 
@@ -252,7 +252,7 @@ The app needs Node.js and a SQL Server database. For a public deployment:
 - Rate limits on login, registration, password reset, checkout, order lookup and chat. Repeated failed logins lock the account/IP pair for 15 minutes. The checkout limit (20 per hour per IP) counts only orders that were actually placed.
 - Passwords are hashed with bcrypt. Changing a password signs out every other session of that account.
 - Payment keys are read only on the server. Card data never touches this app.
-- Abuse limits on checkout: at most 3 unpaid pending orders and 10 orders per 24 hours per phone number (orders that are already paid do not count towards the first limit). Orders left in "pending review" are cancelled automatically after 48 hours in production (`PENDING_HOLD_HOURS`), which also releases the reserved stock.
+- Abuse limits on checkout: at most 3 unpaid pending orders and 10 orders per 24 hours per phone number (orders that are already paid do not count towards the first limit). Unpaid bank-transfer and Stripe orders are cancelled automatically after 15 minutes (`UNPAID_HOLD_MINUTES`, 0 = off), which also releases the reserved stock; the customer sees a countdown. COD orders are never cancelled by time.
 
 **Production checklist:** set `NODE_ENV=production`, a random `SESSION_SECRET`, `TRUST_PROXY=1` when behind a proxy, and `APP_URL` to the public address.
 

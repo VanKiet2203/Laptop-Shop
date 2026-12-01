@@ -7,8 +7,8 @@
 
 <div class="card mb-4">
   <div class="card-body">
-    <form method="get" class="row g-3 align-items-end">
-      <div class="col-12 col-lg-4"><label class="form-label" for="sr-q">Serial, IMEI, mã vạch hoặc tên sản phẩm</label><input id="sr-q" name="q" class="form-control font-monospace" maxlength="60" value="<%= filters.q %>" autofocus></div>
+    <form method="get" class="row g-3 align-items-end" data-auto-filter>
+      <div class="col-12 col-lg-4"><label class="form-label" for="sr-q">Serial, IMEI, mã vạch hoặc tên sản phẩm</label><div class="input-group"><input id="sr-q" name="q" class="form-control font-monospace" maxlength="60" value="<%= filters.q %>" autofocus><button class="btn btn-primary" type="submit" aria-label="Tìm kiếm"><%- ico('search') %></button></div></div>
       <div class="col-6 col-lg-3">
         <label class="form-label" for="sr-prod">Sản phẩm</label>
         <select id="sr-prod" name="productId" class="form-select"><option value="">Tất cả sản phẩm có Serial</option>
@@ -21,7 +21,7 @@
           <% statuses.forEach(function (s) { %><option value="<%= s %>" <%= filters.status === s ? 'selected' : '' %>><%= SERIAL_STATUS[s].label %></option><% }) %>
         </select>
       </div>
-      <div class="col-12 col-lg-3 d-flex gap-2"><button class="btn btn-primary" type="submit"><%- ico('scan') %> Tra cứu</button><a class="btn btn-outline-secondary" href="/warehouse/stock/serials">Xoá lọc</a></div>
+      <div class="col-12 col-lg-3 d-flex gap-2"><a class="btn btn-outline-secondary" href="/warehouse/stock/serials">Xoá lọc</a></div>
     </form>
   </div>
 </div>

@@ -385,12 +385,13 @@ CREATE UNIQUE INDEX UX_Serial_Imei ON dbo.ProductSerials(Imei) WHERE Imei IS NOT
 CREATE INDEX IX_Serial_ProductStatus ON dbo.ProductSerials(ProductId, Status);
 CREATE INDEX IX_Serial_GRD ON dbo.ProductSerials(ReceiptDetailId);
 
--- [Table] GoodsIssues: Phiếu xuất kho (xuất không qua bán hàng: hàng hỏng/huỷ hoặc trả lại nhà cung cấp; xuất bán đi theo đơn hàng)
+-- [Table] GoodsIssues: Phiếu xuất kho. Gồm xuất bán theo đơn hàng (Sale - tự lập khi duyệt đơn) và xuất không qua bán hàng (hàng hỏng/huỷ, trả nhà cung cấp - do thủ kho lập)
 CREATE TABLE dbo.GoodsIssues (
     IssueId         INT IDENTITY(1,1) NOT NULL,   -- Mã phiếu xuất
     IssueNo         VARCHAR(20)   NOT NULL,       -- Số phiếu (PX2611-00001)
-    Reason          VARCHAR(12)   NOT NULL,       -- Lý do xuất: Damaged (hàng hỏng/huỷ) / ReturnVendor (trả nhà cung cấp)
+    Reason          VARCHAR(12)   NOT NULL,       -- Lý do xuất: Sale (xuất bán theo đơn hàng) / Damaged (hàng hỏng/huỷ) / ReturnVendor (trả nhà cung cấp)
     SupplierId      INT           NULL,           -- Nhà cung cấp nhận hàng trả (bắt buộc khi ReturnVendor)
+    OrderId         INT           NULL,           -- Đơn hàng được xuất bán (bắt buộc khi Sale; mỗi đơn có tối đa một phiếu xuất bán)
     EmployeeId      INT           NOT NULL,       -- Nhân viên lập phiếu
     IssueDate       DATETIME2(0)  NOT NULL CONSTRAINT DF_GI_Date DEFAULT SYSDATETIME(), -- Ngày xuất
     Status          VARCHAR(10)   NOT NULL CONSTRAINT DF_GI_Status DEFAULT 'Draft', -- Draft / Posted / Cancelled
@@ -400,9 +401,11 @@ CREATE TABLE dbo.GoodsIssues (
     CONSTRAINT FK_GI_Supplier FOREIGN KEY (SupplierId) REFERENCES dbo.Suppliers(SupplierId),
     CONSTRAINT FK_GI_Employee FOREIGN KEY (EmployeeId) REFERENCES dbo.Employees(EmployeeId),
     CONSTRAINT CK_GI_Status CHECK (Status IN ('Draft','Posted','Cancelled')),
-    CONSTRAINT CK_GI_Reason CHECK (Reason IN ('Damaged','ReturnVendor')),
-    -- Trả hàng nhà cung cấp thì phải có nhà cung cấp; hàng hỏng/huỷ thì không gắn nhà cung cấp
-    CONSTRAINT CK_GI_Supplier CHECK ((Reason = 'ReturnVendor' AND SupplierId IS NOT NULL) OR (Reason = 'Damaged' AND SupplierId IS NULL))
+    CONSTRAINT CK_GI_Reason CHECK (Reason IN ('Sale','Damaged','ReturnVendor')),
+    -- Xuất bán gắn với đơn hàng; trả nhà cung cấp phải có nhà cung cấp; hàng hỏng/huỷ không gắn nhà cung cấp hay đơn hàng
+    CONSTRAINT CK_GI_Link CHECK ((Reason = 'Sale' AND OrderId IS NOT NULL AND SupplierId IS NULL)
+                              OR (Reason = 'ReturnVendor' AND SupplierId IS NOT NULL AND OrderId IS NULL)
+                              OR (Reason = 'Damaged' AND SupplierId IS NULL AND OrderId IS NULL))
 );
 CREATE INDEX IX_GI_Date ON dbo.GoodsIssues(IssueDate DESC);
 
@@ -529,6 +532,10 @@ CREATE TABLE dbo.Orders (
 CREATE INDEX IX_Orders_Customer ON dbo.Orders(CustomerId, CreatedAt DESC);
 CREATE INDEX IX_Orders_ReceiverPhone ON dbo.Orders(ReceiverPhone) INCLUDE (ReceiverEmail, OrderNo);  -- tra cứu đơn của khách vãng lai (mã đơn + SĐT) và gửi lại mã đơn
 CREATE INDEX IX_Orders_StatusDate ON dbo.Orders(Status, CreatedAt DESC) INCLUDE (Subtotal, DiscountAmount, ShippingFee, VatRate);
+
+-- Phiếu xuất kho bán hàng trỏ về đơn hàng (GoodsIssues được tạo trước Orders nên khoá ngoại thêm ở đây)
+ALTER TABLE dbo.GoodsIssues ADD CONSTRAINT FK_GI_Order FOREIGN KEY (OrderId) REFERENCES dbo.Orders(OrderId);
+CREATE UNIQUE INDEX UQ_GI_Order ON dbo.GoodsIssues(OrderId) WHERE OrderId IS NOT NULL;
 
 -- [Table] SepayTransactions: giao dịch chuyển khoản ngân hàng do SePay báo về qua webhook (đối soát đơn BankTransfer)
 CREATE TABLE dbo.SepayTransactions (

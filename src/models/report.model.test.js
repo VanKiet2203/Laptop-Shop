@@ -52,7 +52,7 @@ test('revenue by year fills every year in the range, even years without sales, a
   const db = require('../config/db');
   const realQuery = db.query; const realQueryOne = db.queryOne;
   db.query = async () => [
-    { SaleDate: new Date('2025-03-05'), OrderCount: 2, GrossAmount: 100, DiscountAmount: 10, VatAmount: 9, Revenue: 99 },
+    { SaleDate: new Date('2025-03-05'), OrderCount: 2, GrossAmount: 100, DiscountAmount: 10, ShippingAmount: 0, VatAmount: 9, Revenue: 99 },
     { SaleDate: new Date('2025-11-20'), OrderCount: 1, GrossAmount: 50, DiscountAmount: 0, VatAmount: 5, Revenue: 55 },
     { SaleDate: new Date('2026-02-01'), OrderCount: 4, GrossAmount: 400, DiscountAmount: 0, VatAmount: 40, Revenue: 440 },
   ];

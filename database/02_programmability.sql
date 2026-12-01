@@ -42,8 +42,9 @@ SELECT  CAST(o.ApprovedAt AS DATE) AS SaleDate,
         COUNT(*)                   AS OrderCount,
         SUM(o.Subtotal)            AS GrossAmount,
         SUM(o.DiscountAmount)      AS DiscountAmount,
+        SUM(o.ShippingFee)         AS ShippingAmount,
         SUM(o.VatAmount)           AS VatAmount,
-        SUM(o.TotalAmount)         AS Revenue
+        SUM(o.TotalAmount)         AS Revenue      -- = Tiền hàng - Khuyến mãi + Phí giao hàng + VAT
 FROM    dbo.Orders o
 WHERE   o.Status IN ('Approved','Completed') AND o.ApprovedAt IS NOT NULL
 GROUP BY CAST(o.ApprovedAt AS DATE);
@@ -462,6 +463,7 @@ BEGIN
 
     DECLARE @Status VARCHAR(10), @EmployeeId INT, @Expected INT, @Assigned INT;
     DECLARE @Seq INT, @SeqStr VARCHAR(10), @InvoiceNo VARCHAR(20);
+    DECLARE @IssueSeq INT, @IssueStr VARCHAR(10), @IssueId INT;
 
     IF @Auto = 1
     BEGIN
@@ -532,6 +534,29 @@ BEGIN
     SELECT @AccountId, 'STOCK_OUT', 'Product', CAST(d.ProductId AS VARCHAR(50)),
            CONCAT(N'Xuất kho -', d.Quantity, N' khi duyệt đơn #', @OrderId)
     FROM dbo.OrderDetails d WHERE d.OrderId = @OrderId;
+
+    -- 4b) Phiếu xuất kho bán hàng (Sale): chứng từ xuất kho của đơn này, liệt kê sản phẩm + Serial đã gán.
+    --     Tồn kho đã trừ ở bước 1 nên phiếu được ghi luôn ở trạng thái Posted (không trừ kho lần nữa).
+    SELECT @IssueSeq = NEXT VALUE FOR dbo.sq_IssueNo;
+    SET @IssueStr = CAST(@IssueSeq AS VARCHAR(10));
+    INSERT INTO dbo.GoodsIssues (IssueNo, Reason, OrderId, EmployeeId, Status, Note)
+    SELECT 'PX' + FORMAT(SYSDATETIME(), 'yyMM') + '-' + RIGHT(REPLICATE('0', 5) + @IssueStr, CASE WHEN LEN(@IssueStr) > 5 THEN LEN(@IssueStr) ELSE 5 END),
+           'Sale', o.OrderId, @EmployeeId, 'Posted', CONCAT(N'Xuất bán theo đơn hàng ', o.OrderNo)
+    FROM dbo.Orders o WHERE o.OrderId = @OrderId;
+    SET @IssueId = SCOPE_IDENTITY();
+
+    INSERT INTO dbo.GoodsIssueDetails (IssueId, ProductId, Quantity, UnitCost)
+    SELECT @IssueId, d.ProductId, SUM(d.Quantity), MAX(p.CostPrice)
+    FROM dbo.OrderDetails d JOIN dbo.Products p ON p.ProductId = d.ProductId
+    WHERE d.OrderId = @OrderId
+    GROUP BY d.ProductId;
+
+    INSERT INTO dbo.GoodsIssueSerials (IssueDetailId, SerialId)
+    SELECT gd.IssueDetailId, ods.SerialId
+    FROM dbo.OrderDetailSerials ods
+    JOIN dbo.OrderDetails d ON d.OrderDetailId = ods.OrderDetailId
+    JOIN dbo.GoodsIssueDetails gd ON gd.IssueId = @IssueId AND gd.ProductId = d.ProductId
+    WHERE d.OrderId = @OrderId;
 
     -- 5) Hoá đơn
     SELECT @Seq = NEXT VALUE FOR dbo.sq_InvoiceNo;
@@ -630,6 +655,10 @@ BEGIN
         WHERE d.OrderId = @OrderId;
 
         UPDATE dbo.Invoices SET Status = 'Voided' WHERE OrderId = @OrderId;
+
+        -- Hàng đã trả về kho nên phiếu xuất bán của đơn cũng được huỷ
+        UPDATE dbo.GoodsIssues SET Status = 'Cancelled', Note = LEFT(CONCAT(Note, N' - đã huỷ do huỷ đơn'), 255)
+        WHERE OrderId = @OrderId AND Reason = 'Sale' AND Status = 'Posted';
     END
 
     IF @PromoId IS NOT NULL
@@ -704,7 +733,7 @@ BEGIN
     FROM dbo.Orders WITH (UPDLOCK, ROWLOCK) WHERE OrderId = @OrderId;
     IF @Status IS NULL THROW 50054, N'Đơn hàng không tồn tại.', 1;
     IF @Status NOT IN ('Pending', 'Approved') THROW 50055, N'Đơn hàng không ở trạng thái có thể xác nhận thanh toán.', 1;
-    IF @Method = 'COD' THROW 50056, N'Đơn COD không xác nhận thanh toán trước; chỉ xác nhận khi giao hàng.', 1;
+    IF @Method = 'COD' AND @Status <> 'Approved' THROW 50056, N'Đơn COD chỉ xác nhận đã thu tiền sau khi đơn đã được duyệt (lúc giao hàng).', 1;
     IF @Method = 'Stripe' THROW 50058, N'Đơn thanh toán qua Stripe được xác nhận tự động khi Stripe thu tiền, nhân viên không xác nhận thủ công.', 1;
     IF @PayStatus <> 'Pending' THROW 50057, N'Đơn hàng không ở trạng thái chờ thanh toán.', 1;
 
@@ -879,13 +908,12 @@ BEGIN
     FROM dbo.Orders WITH (UPDLOCK, ROWLOCK) WHERE OrderId = @OrderId;
     IF @Status IS NULL THROW 50061, N'Đơn hàng không tồn tại.', 1;
     IF @Status <> 'Approved' THROW 50062, N'Chỉ hoàn tất được đơn ở trạng thái Đã duyệt.', 1;
-    IF @Method <> 'COD' AND @PayStatus <> 'Paid'
-        THROW 50063, N'Đơn thanh toán trước phải xác nhận đã thanh toán trước khi hoàn tất.', 1;
+    -- Mọi đơn (kể cả COD) PHẢI ở trạng thái Đã thanh toán mới được báo giao thành công (COD: nhân viên xác nhận đã thu tiền trước).
+    IF @PayStatus <> 'Paid'
+        THROW 50063, N'Đơn chưa được thanh toán: hãy xác nhận đã thanh toán (đã thu tiền) trước khi báo giao thành công.', 1;
 
     UPDATE dbo.Orders
-    SET Status = 'Completed', CompletedAt = SYSDATETIME(),
-        PaymentStatus = 'Paid',
-        PaidAt = CASE WHEN PaymentStatus = 'Paid' THEN PaidAt ELSE SYSDATETIME() END
+    SET Status = 'Completed', CompletedAt = SYSDATETIME()
     WHERE OrderId = @OrderId;
 
     -- Tích điểm thành viên: 1 điểm mỗi 100.000đ thanh toán; cập nhật hạng theo mốc điểm (MembershipTiers.MinPoints) đã chốt.
@@ -904,28 +932,38 @@ BEGIN
 END
 GO
 
-/* ---------- STORED PROCEDURE: TỰ HUỶ ĐƠN CHỜ QUÁ HẠN ---------- */
--- Đơn "Đang kiểm tra hàng" (Pending) quá @Hours giờ mà chưa được nhân viên xác nhận thì hệ thống tự huỷ để NHẢ hàng giữ chỗ
--- (qua sp_CancelOrder, người thực hiện = tài khoản hệ thống NV000). Ứng dụng gọi định kỳ (xem src/server.js).
+/* ---------- STORED PROCEDURE: TỰ HUỶ ĐƠN CHƯA THANH TOÁN QUÁ HẠN ---------- */
+-- Đơn CHUYỂN KHOẢN / STRIPE chưa thanh toán (PaymentStatus = Pending) quá @Minutes phút thì hệ thống tự huỷ để NHẢ hàng giữ chỗ
+-- (qua sp_CancelOrder, người thực hiện = tài khoản hệ thống NV000). Đơn COD KHÔNG bị huỷ theo thời gian.
+-- Ứng dụng gọi mỗi phút (xem src/server.js). Khách lỡ chuyển tiền sau khi đơn bị huỷ -> sp_MarkPaidBySepay chuyển RefundPending.
 CREATE PROCEDURE dbo.sp_ExpirePendingOrders
-    @Hours     INT = 48,
+    @Minutes   INT = 15,
     @Cancelled INT = 0 OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON;
     SET @Cancelled = 0;
     DECLARE @sys INT = (SELECT a.AccountId FROM dbo.Employees e JOIN dbo.Accounts a ON a.AccountId = e.AccountId WHERE e.EmployeeCode = 'NV000');
-    IF @sys IS NULL OR @Hours IS NULL OR @Hours < 1 RETURN;
+    IF @sys IS NULL OR @Minutes IS NULL OR @Minutes < 1 RETURN;
 
-    DECLARE @id INT, @reason NVARCHAR(255) = CONCAT(N'Tự huỷ: quá ', @Hours, N' giờ chưa được xác nhận nên hệ thống nhả hàng giữ chỗ.');
+    DECLARE @id INT, @reason NVARCHAR(255) = CONCAT(N'Tự huỷ: quá ', @Minutes, N' phút chưa thanh toán nên hệ thống nhả hàng giữ chỗ.');
     DECLARE c CURSOR LOCAL FAST_FORWARD FOR
-        SELECT OrderId FROM dbo.Orders WHERE Status = 'Pending' AND CreatedAt < DATEADD(HOUR, -@Hours, SYSDATETIME());
+        SELECT OrderId FROM dbo.Orders
+        WHERE PaymentMethod IN ('BankTransfer', 'Stripe') AND PaymentStatus = 'Pending'
+          AND Status IN ('Pending', 'Approved')
+          AND CreatedAt < DATEADD(MINUTE, -@Minutes, SYSDATETIME());
     OPEN c; FETCH NEXT FROM c INTO @id;
     WHILE @@FETCH_STATUS = 0
     BEGIN
         BEGIN TRY
-            EXEC dbo.sp_CancelOrder @OrderId = @id, @Reason = @reason, @AccountId = @sys;
-            SET @Cancelled += 1;
+            BEGIN TRAN;
+            -- Khoá đơn và kiểm tra lại: nếu khách vừa thanh toán xong thì KHÔNG huỷ
+            IF EXISTS (SELECT 1 FROM dbo.Orders WITH (UPDLOCK, ROWLOCK) WHERE OrderId = @id AND PaymentStatus = 'Pending' AND Status IN ('Pending', 'Approved'))
+            BEGIN
+                EXEC dbo.sp_CancelOrder @OrderId = @id, @Reason = @reason, @AccountId = @sys;
+                SET @Cancelled += 1;
+            END
+            COMMIT TRAN;
         END TRY
         BEGIN CATCH
             IF XACT_STATE() <> 0 ROLLBACK TRAN;   -- đơn lỗi thì bỏ qua, các đơn khác vẫn được xử lý

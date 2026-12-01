@@ -10,7 +10,7 @@
     return '?from=' + f(from) + '&to=' + f(to) + '&group=' + range.group;
   }
 %>
-<p class="text-muted">Doanh thu tính theo ngày duyệt của các đơn đang hiệu lực (Đã xác nhận + Đã giao), đã gồm VAT, trừ khuyến mãi.</p>
+<p class="text-muted">Doanh thu tính theo ngày duyệt của các đơn đang hiệu lực (Đã xác nhận + Đã giao). Doanh thu = Tiền hàng − Khuyến mãi + Phí giao hàng + VAT (mỗi dòng trong bảng cộng ra đúng số này).</p>
 
 <div class="card mb-4 report-filter">
   <div class="card-body">
@@ -65,14 +65,14 @@
   <div class="card-header">Chi tiết</div>
   <div class="table-responsive" style="max-height: 28rem">
     <table class="table table-sm table-hover align-middle mb-0">
-      <thead class="table-light" style="position: sticky; top: 0"><tr><th><%= range.group === 'month' ? 'Tháng' : (range.group === 'year' ? 'Năm' : 'Ngày') %></th><th class="text-end">Số đơn</th><th class="text-end">Tiền hàng</th><th class="text-end">Khuyến mãi</th><th class="text-end">VAT</th><th class="text-end">Doanh thu</th></tr></thead>
+      <thead class="table-light" style="position: sticky; top: 0"><tr><th><%= range.group === 'month' ? 'Tháng' : (range.group === 'year' ? 'Năm' : 'Ngày') %></th><th class="text-end">Số đơn</th><th class="text-end">Tiền hàng</th><th class="text-end">Khuyến mãi</th><th class="text-end">Phí giao hàng</th><th class="text-end">VAT</th><th class="text-end">Doanh thu</th></tr></thead>
       <tbody>
         <% data.buckets.slice().reverse().forEach(function (b) { if (!b.orders) return; %>
-          <tr><td><%= b.label %></td><td class="text-end tabular-nums"><%= b.orders %></td><td class="text-end tabular-nums"><%= fmtMoney(b.gross) %></td><td class="text-end tabular-nums"><%= b.discount ? '-' + fmtMoney(b.discount) : '—' %></td><td class="text-end tabular-nums"><%= fmtMoney(b.vat) %></td><td class="text-end tabular-nums fw-semibold"><%= fmtMoney(b.revenue) %></td></tr>
+          <tr><td><%= b.label %></td><td class="text-end tabular-nums"><%= b.orders %></td><td class="text-end tabular-nums"><%= fmtMoney(b.gross) %></td><td class="text-end tabular-nums"><%= b.discount ? '-' + fmtMoney(b.discount) : '—' %></td><td class="text-end tabular-nums"><%= b.shipping ? fmtMoney(b.shipping) : '—' %></td><td class="text-end tabular-nums"><%= fmtMoney(b.vat) %></td><td class="text-end tabular-nums fw-semibold"><%= fmtMoney(b.revenue) %></td></tr>
         <% }) %>
-        <% if (!t.orders) { %><tr><td colspan="6" class="text-center text-muted py-3">Không có dữ liệu.</td></tr><% } %>
+        <% if (!t.orders) { %><tr><td colspan="7" class="text-center text-muted py-3">Không có dữ liệu.</td></tr><% } %>
       </tbody>
-      <% if (t.orders) { %><tfoot class="table-light"><tr class="fw-bold"><td>Tổng</td><td class="text-end tabular-nums"><%= t.orders %></td><td class="text-end tabular-nums"><%= fmtMoney(t.gross) %></td><td class="text-end tabular-nums">-<%= fmtMoney(t.discount) %></td><td class="text-end tabular-nums"><%= fmtMoney(t.vat) %></td><td class="text-end tabular-nums"><%= fmtMoney(t.revenue) %></td></tr></tfoot><% } %>
+      <% if (t.orders) { %><tfoot class="table-light"><tr class="fw-bold"><td>Tổng</td><td class="text-end tabular-nums"><%= t.orders %></td><td class="text-end tabular-nums"><%= fmtMoney(t.gross) %></td><td class="text-end tabular-nums">-<%= fmtMoney(t.discount) %></td><td class="text-end tabular-nums"><%= fmtMoney(t.shipping) %></td><td class="text-end tabular-nums"><%= fmtMoney(t.vat) %></td><td class="text-end tabular-nums"><%= fmtMoney(t.revenue) %></td></tr></tfoot><% } %>
     </table>
   </div>
 </div>

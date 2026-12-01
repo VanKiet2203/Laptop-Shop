@@ -24,6 +24,16 @@
 <% } %>
 
 <%- include('./_order-progress', { ord: ord }) %>
+<% if (typeof delivery !== 'undefined' && delivery) { %>
+  <div class="delivery-eta">
+    <%- ico('truck') %>
+    <div>
+      <strong>Dự kiến giao trong <%= delivery.text %></strong> sau khi đơn được xác nhận<%= ord.PaymentMethod === 'COD' ? '' : ' và thanh toán' %>.
+      <span class="small text-muted d-block"><%= delivery.source === 'ai' ? 'Ước tính bởi AI theo khu vực nhận hàng, có thể thay đổi tuỳ đơn vị vận chuyển.' : 'Theo chính sách giao hàng của cửa hàng.' %></span>
+    </div>
+  </div>
+<% } %>
+
 
 <div class="row g-4">
   <div class="col-lg-7">

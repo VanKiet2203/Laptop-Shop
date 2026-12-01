@@ -24,10 +24,10 @@ test.beforeEach(() => {
 });
 test.afterEach(() => { for (const [o, k, v] of saved) o[k] = v; });
 
-function http({ body = {}, params = {}, session = {} } = {}) {
+function http({ body = {}, params = {}, session = {}, headers = {} } = {}) {
   const flashes = [];
-  const req = { body, params, query: {}, ip: '1.2.3.4', session: { ...session }, flash: (...a) => flashes.push(a) };
-  const res = { statusCode: 200, set() { return this; }, status(c) { this.statusCode = c; return this; }, render(v, d) { this.rendered = { v, d }; return this; }, redirect(l) { this.redirected = l; return this; } };
+  const req = { body, params, query: {}, ip: '1.2.3.4', session: { ...session }, flash: (...a) => flashes.push(a), get: (n) => headers[n] };
+  const res = { statusCode: 200, set() { return this; }, status(c) { this.statusCode = c; return this; }, render(v, d) { this.rendered = { v, d }; return this; }, redirect(l) { this.redirected = l; return this; }, json(b) { this.jsonBody = b; return this; } };
   return { req, res, flashes };
 }
 const ACC = { AccountId: 7, Username: 'u7', Email: 'a@b.com', FullName: 'Nguyễn A' };
@@ -174,6 +174,17 @@ test('login: one account hammered from many IPs (20 failures) is locked for ever
   let blocked = 0;
   for (let i = 0; i < 105; i += 1) { const h = await attempt('user' + i, '9.9.9.9'); if (/quá nhiều lần/.test(h.flashes[0][1])) blocked += 1; }
   assert.equal(blocked, 5);
+});
+
+test('login via fetch: wrong password returns JSON (no redirect, so the page keeps what was typed); success returns the redirect target', async () => {
+  const hash = await bcrypt.hash('right-pass', 4);
+  Account.findForLogin = async () => ({ AccountId: 7, Username: 'u7', RoleCode: 'Customer', IsActive: 1, PasswordHash: hash });
+  const bad = http({ body: { username: 'u7', password: 'nope' }, headers: { 'X-Requested-With': 'fetch' } });
+  await controller.login(bad.req, bad.res);
+  assert.equal(bad.res.statusCode, 401);
+  assert.match(bad.res.jsonBody.message, /Sai tên đăng nhập/);
+  assert.equal(bad.res.redirected, undefined);
+  assert.equal(bad.flashes.length, 0);
 });
 
 test('the login page no longer exposes demo accounts', () => {

@@ -4,19 +4,24 @@
 <p class="text-muted">Nhật ký ghi lại ai đã làm gì, lúc nào, từ địa chỉ IP nào. Nhật ký chỉ xem, không thể sửa hoặc xoá.</p>
 <div class="card mb-4">
   <div class="card-body">
-    <form method="get" class="row g-3 align-items-end">
-      <div class="col-12 col-lg-3"><label class="form-label" for="au-q">Người thực hiện, nội dung, mã đối tượng, IP</label><input id="au-q" name="q" class="form-control" maxlength="100" value="<%= filters.q %>"></div>
-      <div class="col-6 col-lg-2">
-        <label class="form-label" for="au-action">Hành động</label>
-        <select id="au-action" name="action" class="form-select"><option value="">Tất cả</option><% facets.actions.forEach(function (a) { %><option value="<%= a %>" <%= filters.action === a ? 'selected' : '' %>><%= a %></option><% }) %></select>
-      </div>
+    <%
+      // Ô lọc phụ thuộc nhau: hành động đang chọn -> chỉ hiện đối tượng từng có hành động đó, và ngược lại
+      var actionOpts = facets.actions.filter(function (a) { return !filters.entity || facets.pairs.some(function (p) { return p[0] === a && p[1] === filters.entity; }); });
+      var entityOpts = facets.entities.filter(function (e) { return !filters.action || facets.pairs.some(function (p) { return p[0] === filters.action && p[1] === e; }); });
+    %>
+    <form method="get" class="row g-3 align-items-end" data-audit-filter data-pairs="<%= JSON.stringify(facets.pairs) %>">
+      <div class="col-12 col-lg-3"><label class="form-label" for="au-q">Người thực hiện, nội dung, mã đối tượng, IP</label><div class="input-group"><input id="au-q" name="q" class="form-control" maxlength="100" value="<%= filters.q %>"><button class="btn btn-primary" type="submit" aria-label="Tìm kiếm"><%- ico('search') %></button></div></div>
       <div class="col-6 col-lg-2">
         <label class="form-label" for="au-entity">Đối tượng</label>
-        <select id="au-entity" name="entity" class="form-select"><option value="">Tất cả</option><% facets.entities.forEach(function (a) { %><option value="<%= a %>" <%= filters.entity === a ? 'selected' : '' %>><%= a %></option><% }) %></select>
+        <select id="au-entity" name="entity" class="form-select"><option value="">Tất cả</option><% entityOpts.forEach(function (a) { %><option value="<%= a %>" <%= filters.entity === a ? 'selected' : '' %>><%= a %></option><% }) %></select>
+      </div>
+      <div class="col-6 col-lg-2">
+        <label class="form-label" for="au-action">Hành động</label>
+        <select id="au-action" name="action" class="form-select"><option value="">Tất cả</option><% actionOpts.forEach(function (a) { %><option value="<%= a %>" <%= filters.action === a ? 'selected' : '' %>><%= a %></option><% }) %></select>
       </div>
       <div class="col-6 col-lg-2"><label class="form-label" for="au-from">Từ ngày</label><input id="au-from" type="date" name="from" class="form-control" value="<%= filters.from %>"></div>
       <div class="col-6 col-lg-2"><label class="form-label" for="au-to">Đến ngày</label><input id="au-to" type="date" name="to" class="form-control" value="<%= filters.to %>"></div>
-      <div class="col-12 col-lg-1 d-flex gap-2"><button class="btn btn-primary" type="submit" aria-label="Lọc nhật ký"><%- ico('search') %></button><a class="btn btn-outline-secondary" href="/admin/audit-logs" aria-label="Xoá lọc"><%- ico('x') %></a></div>
+      <div class="col-12 col-lg-1 d-flex gap-2"><a class="btn btn-outline-secondary" href="/admin/audit-logs" aria-label="Xoá lọc"><%- ico('x') %></a></div>
       <div class="col-12 small text-muted tabular-nums"><%= pg.total %> bản ghi</div>
     </form>
   </div>

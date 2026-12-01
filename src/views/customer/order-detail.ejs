@@ -5,6 +5,32 @@
   // Khách tự huỷ: đang kiểm tra hàng, hoặc đã xác nhận nhưng chưa thanh toán (khớp sp_CancelOrder)
   var canCancel = !isGuestView && (ord.Status === 'Pending' || (ord.Status === 'Approved' && ord.PaymentStatus !== 'Paid'));
 %>
+<% if (typeof placed !== 'undefined' && placed) { var stage = orderStage(ord); var mail = typeof mail !== 'undefined' ? mail : null; %>
+<div class="success-hero <%= stage.tone === 'ok' ? 'is-approved' : 'is-pending' %>">
+  <span class="success-ico"><%- ico(stage.icon) %></span>
+  <div>
+    <h1 class="success-title"><%= stage.title %></h1>
+    <p class="success-sub">Mã đơn <span class="part-no part-no-lg"><%= ord.OrderNo %></span>
+      <button type="button" class="copy-btn" data-copy="<%= ord.OrderNo %>" aria-label="Sao chép mã đơn"><%- ico('copy', 'ico-sm') %></button></p>
+    <% if (stage.message) { %><p class="success-msg"><%= stage.message %></p><% } %>
+  </div>
+</div>
+
+<% if (mail && mail.email) { %>
+  <div class="mail-note <%= mail.mode === 'smtp' ? 'is-sent' : '' %>">
+    <%- ico('mail') %>
+    <div>
+      <% if (mail.mode === 'smtp') { %>
+        <strong>Đã gửi email xác nhận tới <%= mail.email %></strong> — trong email có mã đơn <span class="part-no"><%= ord.OrderNo %></span> và link tra cứu. Nếu không thấy, hãy kiểm tra mục Spam.
+      <% } else { %>
+        <strong>Email xác nhận cho <%= mail.email %></strong> chứa mã đơn <span class="part-no"><%= ord.OrderNo %></span> và link tra cứu.
+        <% if (mail.mode !== 'outbox') { %><span class="small text-muted d-block">Chưa gửi được email, vui lòng lưu lại mã đơn ở trên.</span><% } %>
+      <% } %>
+    </div>
+  </div>
+<% } %>
+<% } %>
+
 <div class="order-head">
   <div class="d-flex align-items-center gap-3">
     <a href="<%= isGuestView ? '/orders/track' : '/orders' %>" class="icon-btn" aria-label="Quay lại"><%- ico('arrow', 'ico-flip') %></a>
@@ -22,6 +48,16 @@
 </div>
 
 <%- include('./_order-progress', { ord: ord }) %>
+<% if (typeof delivery !== 'undefined' && delivery) { %>
+  <div class="delivery-eta">
+    <%- ico('truck') %>
+    <div>
+      <strong>Dự kiến giao trong <%= delivery.text %></strong> sau khi đơn được xác nhận<%= ord.PaymentMethod === 'COD' ? '' : ' và thanh toán' %>.
+      <span class="small text-muted d-block"><%= delivery.source === 'ai' ? 'Ước tính bởi AI theo khu vực nhận hàng, có thể thay đổi tuỳ đơn vị vận chuyển.' : 'Theo chính sách giao hàng của cửa hàng.' %></span>
+    </div>
+  </div>
+<% } %>
+
 
 <div class="row g-4">
   <div class="col-lg-8">

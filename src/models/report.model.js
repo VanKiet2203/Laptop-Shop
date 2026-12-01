@@ -24,7 +24,7 @@ exports.normalizeRange = (q = {}, now = new Date()) => {
 
 const sumRange = (from, to) => db.queryOne(
   `SELECT ISNULL(SUM(OrderCount), 0) AS orders, ISNULL(SUM(GrossAmount), 0) AS gross, ISNULL(SUM(DiscountAmount), 0) AS discount,
-          ISNULL(SUM(VatAmount), 0) AS vat, ISNULL(SUM(Revenue), 0) AS revenue
+          ISNULL(SUM(ShippingAmount), 0) AS shipping, ISNULL(SUM(VatAmount), 0) AS vat, ISNULL(SUM(Revenue), 0) AS revenue
    FROM dbo.vw_SalesDaily WHERE SaleDate BETWEEN @from AND @to`, { from, to });
 
 /**
@@ -33,11 +33,11 @@ const sumRange = (from, to) => db.queryOne(
  */
 exports.revenue = async ({ from, to, group }) => {
   const rows = await db.query(
-    `SELECT SaleDate, OrderCount, GrossAmount, DiscountAmount, VatAmount, Revenue FROM dbo.vw_SalesDaily
+    `SELECT SaleDate, OrderCount, GrossAmount, DiscountAmount, ShippingAmount, VatAmount, Revenue FROM dbo.vw_SalesDaily
      WHERE SaleDate BETWEEN @from AND @to ORDER BY SaleDate`, { from, to });
   const byDay = new Map(rows.map((r) => [iso(new Date(r.SaleDate)), r]));
-  const empty = () => ({ orders: 0, gross: 0, discount: 0, vat: 0, revenue: 0 });
-  const add = (a, r) => { a.orders += r.OrderCount; a.gross += Number(r.GrossAmount); a.discount += Number(r.DiscountAmount); a.vat += Number(r.VatAmount); a.revenue += Number(r.Revenue); };
+  const empty = () => ({ orders: 0, gross: 0, discount: 0, shipping: 0, vat: 0, revenue: 0 });
+  const add = (a, r) => { a.orders += r.OrderCount; a.gross += Number(r.GrossAmount); a.discount += Number(r.DiscountAmount); a.shipping += Number(r.ShippingAmount || 0); a.vat += Number(r.VatAmount); a.revenue += Number(r.Revenue); };
   const buckets = [];
   const start = new Date(`${from}T00:00:00Z`);
   const end = new Date(`${to}T00:00:00Z`);
@@ -64,7 +64,7 @@ exports.revenue = async ({ from, to, group }) => {
       buckets.push(b);
     }
   }
-  const totals = buckets.reduce((t, b) => { t.orders += b.orders; t.gross += b.gross; t.discount += b.discount; t.vat += b.vat; t.revenue += b.revenue; return t; }, empty());
+  const totals = buckets.reduce((t, b) => { t.orders += b.orders; t.gross += b.gross; t.discount += b.discount; t.shipping += b.shipping; t.vat += b.vat; t.revenue += b.revenue; return t; }, empty());
   const days = Math.round((end - start) / 86400000) + 1;
   const prevTo = iso(addDays(start, -1));
   const prevFrom = iso(addDays(start, -days));

@@ -67,11 +67,16 @@ exports.search = async (filters, page) => {
   return { rows, pg, filters: f };
 };
 
-/** Giá trị Action / EntityName đang có trong nhật ký, dùng cho ô lọc */
+/**
+ * Các cặp (Action, EntityName) THỰC SỰ có trong nhật ký, dùng cho ô lọc phụ thuộc nhau:
+ * chọn hành động thì ô đối tượng chỉ liệt kê đối tượng từng có hành động đó và ngược lại (tránh chọn tổ hợp luôn trống).
+ */
 exports.facets = async () => {
-  const [actions, entities] = await Promise.all([
-    db.query('SELECT DISTINCT Action FROM dbo.AuditLogs ORDER BY Action'),
-    db.query('SELECT DISTINCT EntityName FROM dbo.AuditLogs WHERE EntityName IS NOT NULL ORDER BY EntityName'),
-  ]);
-  return { actions: actions.map((r) => r.Action), entities: entities.map((r) => r.EntityName) };
+  const rows = await db.query('SELECT DISTINCT Action, EntityName FROM dbo.AuditLogs ORDER BY Action, EntityName');
+  const pairs = rows.map((r) => [r.Action, r.EntityName || '']);
+  return {
+    pairs,
+    actions: [...new Set(pairs.map((p) => p[0]))],
+    entities: [...new Set(pairs.map((p) => p[1]).filter(Boolean))].sort(),
+  };
 };

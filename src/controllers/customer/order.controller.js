@@ -1,6 +1,7 @@
 // MODULE 3 - KHÁCH MUA HÀNG
 // Đơn hàng của khách đã đăng nhập (/orders) và tra cứu cho khách chưa đăng nhập (/orders/track: mã đơn + số điện thoại).
 const CustomerOrder = require('../../models/customerOrder.model');
+const deliveryEstimate = require('../../core/deliveryEstimate');
 const mailer = require('../../core/mailer');
 const { orderCodesReminder } = require('../../core/mailTemplates');
 const { parseId, isEmail } = require('../../core/helpers');
@@ -30,7 +31,12 @@ exports.show = async (req, res) => {
   if (!orderDetails) {
     return res.status(404).render('errors/404', { title: 'Không tìm thấy đơn hàng' });
   }
-  res.render('customer/orderDetails', { title: `Đơn hàng ${orderDetails.OrderNo}`, orderDetails, guestView: false });
+  // Vừa đặt xong (?placed=1): hiện thêm lời cảm ơn + thông báo email, chỉ một lần
+  const last = req.session.lastOrder;
+  const placed = req.query.placed === '1' && last && last.orderId === orderId;
+  const mail = placed ? (last.mail || null) : null;
+  if (placed) delete req.session.lastOrder;
+  res.render('customer/orderDetails', { title: `Đơn hàng ${orderDetails.OrderNo}`, orderDetails, guestView: false, placed: Boolean(placed), mail, delivery: await deliveryEstimate.forOrder(orderDetails) });
 };
 
 // GET /orders/track  (công khai - khách chưa đăng nhập)
@@ -45,7 +51,7 @@ exports.track = async (req, res) => {
       title: 'Tra cứu đơn hàng', searched: true, notFound: true, orderNo, phone,
     });
   }
-  return res.render('customer/orderDetails', { title: `Đơn hàng ${order.OrderNo}`, orderDetails: order, guestView: true });
+  return res.render('customer/orderDetails', { title: `Đơn hàng ${order.OrderNo}`, orderDetails: order, guestView: true, delivery: await deliveryEstimate.forOrder(order) });
 };
 
 // POST /orders/track/resend  - "Quên mã đơn?": gửi lại mã đơn tới email đã dùng khi đặt hàng

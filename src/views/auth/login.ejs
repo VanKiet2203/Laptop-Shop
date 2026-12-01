@@ -14,14 +14,14 @@
       <% } %>
       <div class="auth-or"><span>hoặc dùng tài khoản</span></div>
 
-      <form method="post" action="/auth/login">
+      <form method="post" action="/auth/login" data-login-form>
         <div class="mb-3">
           <label class="form-label" for="login-username">Tên đăng nhập hoặc email</label>
-          <div class="field-icon"><%- ico('user') %><input id="login-username" name="username" class="form-control" required autofocus autocomplete="username" placeholder="Tên đăng nhập hoặc email"></div>
+          <div class="field-icon"><%- ico('user') %><input id="login-username" name="username" class="form-control" required <%= prefill ? '' : 'autofocus' %> value="<%= prefill %>" autocomplete="username" placeholder="Tên đăng nhập hoặc email"></div>
         </div>
         <div class="mb-3">
           <label class="form-label" for="login-password">Mật khẩu</label>
-          <div class="field-icon"><%- ico('lock') %><input id="login-password" name="password" type="password" class="form-control" required autocomplete="current-password" placeholder="••••••••"></div>
+          <div class="field-icon"><%- ico('lock') %><input id="login-password" name="password" type="password" class="form-control" required <%= prefill ? 'autofocus' : '' %> autocomplete="current-password" placeholder="••••••••"></div>
           <div class="text-end mt-1"><a class="small" href="/auth/forgot">Quên mật khẩu?</a></div>
         </div>
         <button class="btn btn-primary w-100 py-2">Đăng nhập <%- ico('arrow') %></button>

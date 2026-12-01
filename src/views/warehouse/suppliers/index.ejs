@@ -5,10 +5,10 @@
 
 <div class="card mb-4">
   <div class="card-body">
-    <form method="get" class="row g-3 align-items-end">
+    <form method="get" class="row g-3 align-items-end" data-auto-filter>
       <div class="col-12 col-lg-4">
         <label class="form-label" for="sup-q">Tìm theo tên, MST, người liên hệ, SĐT</label>
-        <input id="sup-q" name="q" class="form-control" maxlength="100" value="<%= filters.q %>">
+        <div class="input-group"><input id="sup-q" name="q" class="form-control" maxlength="100" value="<%= filters.q %>"><button class="btn btn-primary" type="submit" aria-label="Tìm kiếm"><%- ico('search') %></button></div>
       </div>
       <div class="col-6 col-lg-2">
         <label class="form-label" for="sup-status">Trạng thái</label>
@@ -28,7 +28,6 @@
         </select>
       </div>
       <div class="col-12 col-lg-3 d-flex gap-2">
-        <button class="btn btn-primary" type="submit"><%- ico('search') %> Lọc</button>
         <a class="btn btn-outline-secondary" href="/warehouse/suppliers">Xoá lọc</a>
         <a class="btn btn-primary ms-auto" href="/warehouse/suppliers/new"><%- ico('plus') %> Thêm NCC</a>
       </div>

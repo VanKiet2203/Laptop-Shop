@@ -86,7 +86,7 @@ erDiagram
 | 20 | `GoodsReceipts` | Phiếu nhập kho |
 | 21 | `GoodsReceiptDetails` | Chi tiết phiếu nhập |
 | 22 | `ProductSerials` | Từng cá thể sản phẩm có Serial/IMEI (laptop, RAM, SSD...) |
-| 23 | `GoodsIssues` | Phiếu xuất kho (xuất không qua bán hàng: hàng hỏng/huỷ hoặc trả lại nhà cung cấp; xuất bán đi theo đơn hàng) |
+| 23 | `GoodsIssues` | Phiếu xuất kho. Gồm xuất bán theo đơn hàng (Sale - tự lập khi duyệt đơn) và xuất không qua bán hàng (hàng hỏng/huỷ, trả nhà cung cấp - do thủ kho lập) |
 | 24 | `GoodsIssueDetails` | Chi tiết phiếu xuất |
 | 25 | `GoodsIssueSerials` | Serial cụ thể được chọn xuất cho từng dòng phiếu (chỉ với sản phẩm quản lý theo Serial) |
 | 26 | `Carts` | Giỏ hàng (mỗi khách 1 giỏ) |
@@ -447,21 +447,22 @@ Từng cá thể sản phẩm có Serial/IMEI (laptop, RAM, SSD...)
 
 ### GoodsIssues
 
-Phiếu xuất kho (xuất không qua bán hàng: hàng hỏng/huỷ hoặc trả lại nhà cung cấp; xuất bán đi theo đơn hàng)
+Phiếu xuất kho. Gồm xuất bán theo đơn hàng (Sale - tự lập khi duyệt đơn) và xuất không qua bán hàng (hàng hỏng/huỷ, trả nhà cung cấp - do thủ kho lập)
 
 | Cột | Kiểu | Null | Khoá | Mặc định | Mô tả |
 |-----|------|------|------|----------|-------|
 | `IssueId` | INT (IDENTITY) | Không | PK |  | Mã phiếu xuất |
 | `IssueNo` | VARCHAR(20) | Không |  |  | Số phiếu (PX2611-00001) |
-| `Reason` | VARCHAR(12) | Không |  |  | Lý do xuất: Damaged (hàng hỏng/huỷ) / ReturnVendor (trả nhà cung cấp) |
+| `Reason` | VARCHAR(12) | Không |  |  | Lý do xuất: Sale (xuất bán theo đơn hàng) / Damaged (hàng hỏng/huỷ) / ReturnVendor (trả nhà cung cấp) |
 | `SupplierId` | INT | Có | FK → Suppliers |  | Nhà cung cấp nhận hàng trả (bắt buộc khi ReturnVendor) |
+| `OrderId` | INT | Có |  |  | Đơn hàng được xuất bán (bắt buộc khi Sale; mỗi đơn có tối đa một phiếu xuất bán) |
 | `EmployeeId` | INT | Không | FK → Employees |  | Nhân viên lập phiếu |
 | `IssueDate` | DATETIME2(0) | Không |  | SYSDATETIME() | Ngày xuất |
 | `Status` | VARCHAR(10) | Không |  | 'Draft' | Draft / Posted / Cancelled |
 | `Note` | NVARCHAR(255) | Có |  |  | Ghi chú |
 
 **Unique:** (IssueNo)  
-**Check:** `(Status IN ('Draft','Posted','Cancelled'))`; `(Reason IN ('Damaged','ReturnVendor'))`; `((Reason = 'ReturnVendor' AND SupplierId IS NOT NULL) OR (Reason = 'Damaged' AND SupplierId IS NULL))`
+**Check:** `(Status IN ('Draft','Posted','Cancelled'))`; `(Reason IN ('Sale','Damaged','ReturnVendor'))`; `((Reason = 'Sale' AND OrderId IS NOT NULL AND SupplierId IS NULL)`
 
 ### GoodsIssueDetails
 

@@ -6,6 +6,7 @@
 //           approve / cancel / confirmPayment / complete / confirmRefund (đều gọi stored procedure)
 const db = require('../config/db');
 const { paginate } = require('../core/helpers');
+const { unpaidHoldMinutes } = require('../core/orderHold');
 
 const PAGE_SIZE = 15;
 const STATUSES = ['Pending', 'Approved', 'Completed', 'Cancelled'];
@@ -69,13 +70,16 @@ exports.findById = async (orderId) => {
             o.PaymentMethod, o.PaymentStatus, o.Subtotal, o.DiscountAmount, o.ShippingFee, o.VatAmount, o.TotalAmount,
             o.Note, o.CancelReason, pr.Code AS PromoCode,
             c.AccountId AS CustomerAccountId, e.FullName AS SalesEmployeeName,
-            (SELECT InvoiceNo FROM dbo.Invoices i WHERE i.OrderId = o.OrderId AND i.Status <> 'Voided') AS InvoiceNo
+            (SELECT InvoiceNo FROM dbo.Invoices i WHERE i.OrderId = o.OrderId AND i.Status <> 'Voided') AS InvoiceNo,
+            -- Số giây còn lại để thanh toán (chỉ đơn chuyển khoản/Stripe chưa trả tiền); NULL = không giới hạn
+            CASE WHEN @holdMin > 0 AND o.PaymentMethod IN ('BankTransfer', 'Stripe') AND o.PaymentStatus = 'Pending' AND o.Status <> 'Cancelled'
+                 THEN DATEDIFF(SECOND, SYSDATETIME(), DATEADD(MINUTE, @holdMin, o.CreatedAt)) END AS HoldSecondsLeft
      FROM dbo.Orders o
      LEFT JOIN dbo.Promotions pr ON pr.PromotionId = o.PromotionId
      LEFT JOIN dbo.Customers c ON c.CustomerId = o.CustomerId
      LEFT JOIN dbo.Employees e ON e.EmployeeId = o.SalesEmployeeId
      WHERE o.OrderId = @orderId`,
-    { orderId }
+    { orderId, holdMin: unpaidHoldMinutes() }
   );
   if (!order) return null;
   order.items = await db.query(

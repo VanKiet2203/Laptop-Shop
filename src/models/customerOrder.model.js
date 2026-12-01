@@ -4,12 +4,16 @@
 // Hàm chính: listByCustomer(customerId, status), findOwned(orderId, customerId), findByNoAndPhone(orderNo, phone),
 //           findAfterPlace(orderId), cancelPending(orderId, accountId, reason)
 const db = require('../config/db');
+const { unpaidHoldMinutes } = require('../core/orderHold');
 
 const ORDER_COLUMNS = `o.OrderId, o.OrderNo, o.CustomerId, o.CreatedAt, o.ApprovedAt, o.CompletedAt, o.CancelledAt, o.PaidAt, o.Status,
             o.ReceiverName, o.ReceiverPhone, o.ReceiverEmail, o.ShippingAddress,
             o.PaymentMethod, o.PaymentStatus,
             o.Subtotal, o.DiscountAmount, o.ShippingFee, o.VatAmount, o.TotalAmount,
-            o.Note, o.CancelReason, p.Code AS PromoCode`;
+            o.Note, o.CancelReason, p.Code AS PromoCode,
+            -- Số giây còn lại để thanh toán (đơn chuyển khoản/Stripe chưa trả tiền); NULL = không giới hạn
+            CASE WHEN ${unpaidHoldMinutes()} > 0 AND o.PaymentMethod IN ('BankTransfer', 'Stripe') AND o.PaymentStatus = 'Pending' AND o.Status <> 'Cancelled'
+                 THEN DATEDIFF(SECOND, SYSDATETIME(), DATEADD(MINUTE, ${unpaidHoldMinutes()}, o.CreatedAt)) END AS HoldSecondsLeft`;
 
 // lịch sử mua hàng của khách, lọc theo trạng thái (Pending, Approved, Completed, Cancelled)
 exports.listByCustomer = (customerId, status) => db.query(

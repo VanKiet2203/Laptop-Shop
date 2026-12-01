@@ -33,9 +33,16 @@
   <div class="card mb-4">
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
       <span class="fw-semibold">Sản phẩm nhập</span>
-      <button type="button" class="btn btn-sm btn-outline-primary" id="add-line"><%- ico('plus') %> Thêm dòng</button>
+      <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-sm btn-link" href="/templates/receipt-import-template.csv" download>Tải file CSV mẫu</a>
+        <button type="button" class="btn btn-sm btn-outline-success" id="import-btn"><%- ico('download') %> Nhập từ file CSV</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="add-line"><%- ico('plus') %> Thêm dòng</button>
+      </div>
     </div>
-    <div class="card-body">
+    <div class="card-body" id="receipt-drop">
+      <input type="file" id="csv-file" accept=".csv,text/csv,text/plain" class="d-none">
+      <div id="import-result" class="d-none mb-3" role="status"></div>
+      <div class="import-hint small text-muted mb-3">Nhà cung cấp gửi file CSV? Bấm <strong>Nhập từ file CSV</strong> hoặc kéo thả file vào khung này: các cột <code>sku, quantity, unit_cost, serials</code> sẽ tự điền thành các dòng bên dưới (Serial ngăn cách bằng khoảng trắng, dấu phẩy hoặc <code>|</code>).</div>
       <div id="lines"></div>
       <div class="d-flex justify-content-between align-items-center border-top pt-3">
         <span class="text-muted small"><span id="line-count">0</span> dòng · <span id="qty-count">0</span> sản phẩm</span>
@@ -142,6 +149,96 @@
     if (problem) { e.preventDefault(); alert(problem); return; }
     document.getElementById('items-json').value = JSON.stringify(items);
   });
+
+  /* ---------- Nhập dòng sản phẩm từ file CSV (nhiều sản phẩm + Serial một lần) ---------- */
+  var norm = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, ''); };
+  var COLS = { sku: ['sku', 'masp', 'masanpham', 'ma'], qty: ['quantity', 'qty', 'soluong', 'sl'], cost: ['unitcost', 'cost', 'dongia', 'dongianhap', 'gianhap', 'price'], serials: ['serials', 'serial', 'serialnumber', 'soserial', 'imei'] };
+  var skuMap = {}; products.forEach(function (p) { skuMap[String(p.Sku).toUpperCase()] = p; });
+
+  function parseCsv(text) {
+    text = text.replace(/^﻿/, '');
+    var first = text.split(/\r?\n/, 1)[0] || '';
+    var delim = first.split(';').length > first.split(',').length ? ';' : (first.indexOf('\t') >= 0 && first.indexOf(',') < 0 ? '\t' : ',');
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i += 1) {
+      var c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i += 1; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === delim) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i += 1; row.push(cell); cell = ''; rows.push(row); row = []; }
+      else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(function (r) { return r.some(function (x) { return String(x).trim() !== ''; }); });
+  }
+
+  function showImport(ok, html) {
+    var el = document.getElementById('import-result');
+    el.className = 'alert ' + (ok ? 'alert-success' : 'alert-danger') + ' mb-3';
+    el.innerHTML = html;
+  }
+
+  function importCsv(text, fileName) {
+    var rows = parseCsv(text); var errs = [];
+    if (rows.length < 2) { showImport(false, '<strong>File trống hoặc thiếu dữ liệu.</strong> Dòng đầu phải là tiêu đề: sku, quantity, unit_cost, serials.'); return; }
+    var head = rows[0].map(norm);
+    var col = function (names) { for (var j = 0; j < head.length; j += 1) if (names.indexOf(head[j]) >= 0) return j; return -1; };
+    var cSku = col(COLS.sku), cQty = col(COLS.qty), cCost = col(COLS.cost), cSer = col(COLS.serials);
+    if (cSku < 0) { showImport(false, '<strong>Thiếu cột <code>sku</code> trong dòng tiêu đề.</strong>'); return; }
+    var merged = {}; var order = [];
+    rows.slice(1).forEach(function (r, k) {
+      var ln = k + 2; var sku = String(r[cSku] || '').trim().toUpperCase();
+      if (!sku) return;
+      var p = skuMap[sku];
+      if (!p) { errs.push('Dòng ' + ln + ': không có sản phẩm mã <strong>' + esc(sku) + '</strong> trong hệ thống.'); return; }
+      var serials = cSer >= 0 ? String(r[cSer] || '').split(/[\s,;|]+/).filter(Boolean) : [];
+      var qtyRaw = cQty >= 0 ? parseInt(String(r[cQty]).replace(/[^\d]/g, ''), 10) : NaN;
+      var cost = cCost >= 0 ? parseInt(String(r[cCost]).replace(/[^\d]/g, ''), 10) : NaN;
+      var m = merged[p.ProductId];
+      if (!m) { m = merged[p.ProductId] = { p: p, qty: 0, cost: NaN, serials: [] }; order.push(p.ProductId); }
+      if (p.IsSerialTracked) {
+        if (!serials.length) { errs.push('Dòng ' + ln + ' (' + esc(sku) + '): sản phẩm quản lý theo Serial, cần điền cột serials.'); return; }
+        if (!isNaN(qtyRaw) && qtyRaw !== serials.length) { errs.push('Dòng ' + ln + ' (' + esc(sku) + '): quantity ' + qtyRaw + ' khác số Serial (' + serials.length + ').'); return; }
+        m.serials = m.serials.concat(serials); m.qty += serials.length;
+      } else {
+        m.qty += isNaN(qtyRaw) ? 1 : qtyRaw;
+      }
+      if (!isNaN(cost) && isNaN(m.cost)) m.cost = cost;
+    });
+    // Serial bị trùng trong file
+    var seen = {};
+    order.forEach(function (id) { merged[id].serials.forEach(function (s) { var k = s.toUpperCase(); if (seen[k]) errs.push('Serial <strong>' + esc(s) + '</strong> bị trùng trong file.'); seen[k] = true; }); });
+    if (!order.length && !errs.length) errs.push('Không có dòng sản phẩm nào trong file.');
+    if (errs.length) {
+      showImport(false, '<strong>Chưa nhập được file ' + esc(fileName) + '</strong> (chưa dòng nào được thêm). Sửa file rồi chọn lại:<ul class="mb-0 mt-1">' + errs.slice(0, 12).map(function (e) { return '<li>' + e + '</li>'; }).join('') + (errs.length > 12 ? '<li>… và ' + (errs.length - 12) + ' lỗi khác</li>' : '') + '</ul>');
+      return;
+    }
+    var hasLines = Array.prototype.some.call(box.querySelectorAll('.f-product'), function (s) { return s.value; });
+    if (hasLines && !confirm('Các dòng sản phẩm đang có sẽ được thay bằng nội dung file. Tiếp tục?')) return;
+    box.innerHTML = '';
+    var totalQty = 0; var totalSerials = 0;
+    order.forEach(function (id) {
+      var m = merged[id]; totalQty += m.qty; totalSerials += m.serials.length;
+      addLine({ productId: id, qty: m.qty, unitCost: isNaN(m.cost) ? Math.round(m.p.CostPrice) : m.cost, serials: m.serials.join('\n') });
+    });
+    showImport(true, '<strong>Đã nhập ' + order.length + ' dòng sản phẩm</strong> (' + totalQty + ' sản phẩm' + (totalSerials ? ', ' + totalSerials + ' Serial' : '') + ') từ file ' + esc(fileName) + '. Kiểm tra lại rồi bấm "Lưu phiếu nháp".');
+  }
+
+  function readCsvFile(file) {
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { showImport(false, 'File quá lớn (tối đa 2 MB).'); return; }
+    var fr = new FileReader();
+    fr.onload = function () { importCsv(String(fr.result || ''), file.name); };
+    fr.onerror = function () { showImport(false, 'Không đọc được file.'); };
+    fr.readAsText(file, 'utf-8');
+  }
+  var fileInput = document.getElementById('csv-file');
+  document.getElementById('import-btn').addEventListener('click', function () { fileInput.click(); });
+  fileInput.addEventListener('change', function () { readCsvFile(fileInput.files[0]); fileInput.value = ''; });
+  var dropZone = document.getElementById('receipt-drop');
+  ['dragenter', 'dragover'].forEach(function (n) { dropZone.addEventListener(n, function (e) { e.preventDefault(); dropZone.classList.add('is-dragover'); }); });
+  ['dragleave', 'drop'].forEach(function (n) { dropZone.addEventListener(n, function (e) { e.preventDefault(); dropZone.classList.remove('is-dragover'); }); });
+  dropZone.addEventListener('drop', function (e) { readCsvFile(e.dataTransfer && e.dataTransfer.files[0]); });
 
   if (draft && draft.items && draft.items.length) draft.items.forEach(addLine); else addLine();
 })();

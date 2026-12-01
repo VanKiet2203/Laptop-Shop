@@ -41,9 +41,12 @@ const ISSUE_STATUS = {
   Cancelled: { label: 'Đã huỷ', cls: 'secondary' },
 };
 const ISSUE_REASON = {
+  Sale: { label: 'Xuất bán theo đơn hàng', serialStatus: 'Sold' },   // tự lập khi duyệt đơn (sp_ApproveOrder), không lập tay
   Damaged: { label: 'Hàng hỏng / huỷ', serialStatus: 'Defective' },
   ReturnVendor: { label: 'Trả nhà cung cấp', serialStatus: 'SentToVendor' },
 };
+// Lý do thủ kho được chọn khi lập phiếu xuất tay (Sale do hệ thống tạo theo đơn hàng)
+const MANUAL_ISSUE_REASON = { Damaged: ISSUE_REASON.Damaged, ReturnVendor: ISSUE_REASON.ReturnVendor };
 const PAYMENT_METHOD = { COD: 'Thanh toán khi nhận hàng', BankTransfer: 'Chuyển khoản ngân hàng', Card: 'Thẻ', Installment: 'Trả góp', Cash: 'Tiền mặt', Stripe: 'Thẻ qua Stripe' };
 
 // Phương thức khách trả tiền NGAY sau khi đặt (QR / thẻ). COD trả khi nhận hàng; Trả góp / Thẻ do nhân viên xác nhận thanh toán.
@@ -203,7 +206,7 @@ const isPhone = (s) => typeof s === 'string' && /^0\d{9}$/.test(s);
 const isContactPhone = (s) => typeof s === 'string' && (isPhone(s) || /^\+?[0-9]{8,14}$/.test(s));
 
 module.exports = {
-  isEmail, isPhone, isContactPhone, parseId, parseDateStr, SERIAL_STATUS, RECEIPT_STATUS, ISSUE_STATUS, ISSUE_REASON, fmtAxis,
+  isEmail, isPhone, isContactPhone, parseId, parseDateStr, SERIAL_STATUS, RECEIPT_STATUS, ISSUE_STATUS, ISSUE_REASON, MANUAL_ISSUE_REASON, fmtAxis,
   ico, fmtMoney, fmtMoneyShort, fmtDate, fmtDateTime, ORDER_STATUS, PAYMENT_STATUS, PAYMENT_METHOD,
   paginate, isBusinessError, slugify, productImage, installmentPlan, orderStage, orderSteps, orderBadge,
 };
